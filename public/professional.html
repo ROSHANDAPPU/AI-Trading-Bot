@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚀 Professional Trading Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/socket.io-client@4/dist/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.2.1/dist/chartjs-chart-financial.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a3a 50%, #2d2d5f 100%);
+        }
+        
+        .card-glow {
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        
+        .price-up { color: #10b981; }
+        .price-down { color: #ef4444; }
+        .price-neutral { color: #6b7280; }
+        
+        .animate-pulse-custom {
+            animation: pulse-custom 1s ease-in-out infinite;
+        }
+        
+        @keyframes pulse-custom {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .metric-card {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease;
+        }
+        
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+        
+        /* Chart container styling */
+        .chart-container {
+            background: rgba(15, 15, 35, 0.8);
+            border-radius: 12px;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen text-white">
+    <!-- Header -->
+    <div class="bg-black bg-opacity-20 backdrop-blur-sm border-b border-white border-opacity-10">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-4">
+                    <div class="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                        🚀 Professional Trading Dashboard
+                    </div>
+                    <div id="connection-status" class="px-3 py-1 rounded-full text-xs font-medium bg-yellow-500 text-black">
+                        🔌 Connecting...
+                    </div>
+                </div>
+                <div class="flex items-center gap-6 text-sm">
+                    <div class="flex items-center gap-2">
+                        <div class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                        <span>Updates: <span id="update-counter" class="font-bold text-green-400">0</span></span>
+                    </div>
+                    <div>
+                        <span class="text-gray-400">Last Update:</span>
+                        <span id="last-update" class="font-mono text-blue-300">--:--:--</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+        <!-- Key Metrics Dashboard -->
+        <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-5">
+            <!-- Current Price -->
+            <div class="metric-card rounded-xl p-6">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-medium text-gray-300">BTC/USDT</h3>
+                    <span id="price-change" class="text-xs font-medium price-neutral">0.00%</span>
+                </div>
+                <div class="flex items-end gap-2">
+                    <div id="current-price" class="text-2xl font-bold text-white">$0.00</div>
+                    <div id="price-arrow" class="text-xl"></div>
+                </div>
+                <div class="text-xs text-gray-400 mt-1">Real-time Price</div>
+            </div>
+            
+            <!-- RSI Indicator -->
+            <div class="metric-card rounded-xl p-6">
+                <h3 class="text-sm font-medium text-gray-300 mb-2">RSI (14)</h3>
+                <div class="flex items-center gap-3">
+                    <div id="rsi-value" class="text-2xl font-bold text-white">0</div>
+                    <div class="flex-1">
+                        <div class="bg-gray-700 rounded-full h-2">
+                            <div id="rsi-bar" class="h-2 rounded-full transition-all duration-300" style="width: 0%; background: linear-gradient(90deg, #ef4444, #fbbf24, #10b981);"></div>
+                        </div>
+                        <div class="flex justify-between text-xs text-gray-400 mt-1">
+                            <span>Oversold</span>
+                            <span>Overbought</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- USDT Balance -->
+            <div class="metric-card rounded-xl p-6">
+                <h3 class="text-sm font-medium text-gray-300 mb-2">USDT Balance</h3>
+                <div id="usdt-balance" class="text-2xl font-bold text-green-400">$0.00</div>
+                <div class="text-xs text-gray-400 mt-1">Available Funds</div>
+            </div>
+            
+            <!-- BTC Balance -->
+            <div class="metric-card rounded-xl p-6">
+                <h3 class="text-sm font-medium text-gray-300 mb-2">BTC Holdings</h3>
+                <div id="btc-balance" class="text-2xl font-bold text-orange-400">0.000000</div>
+                <div class="text-xs text-gray-400 mt-1">Total BTC</div>
+            </div>
+            
+            <!-- Position -->
+            <div class="metric-card rounded-xl p-6">
+                <h3 class="text-sm font-medium text-gray-300 mb-2">Position</h3>
+                <div id="position-status" class="text-2xl font-bold text-gray-400">IDLE</div>
+                <div id="position-pnl" class="text-xs text-gray-400 mt-1">No Position</div>
+            </div>
+        </div>
+
+        <!-- Chart Section -->
+        <div class="grid gap-6 lg:grid-cols-3">
+            <!-- Main Price Chart -->
+            <div class="lg:col-span-2 glass-card rounded-xl p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-semibold text-white">📊 BTC/USDT Candlestick Chart</h2>
+                    <div class="flex gap-2">
+                        <button class="px-3 py-1 bg-blue-500 bg-opacity-20 text-blue-300 rounded text-sm hover:bg-opacity-30">1H</button>
+                        <button class="px-3 py-1 bg-gray-500 bg-opacity-20 text-gray-300 rounded text-sm hover:bg-opacity-30">4H</button>
+                        <button class="px-3 py-1 bg-gray-500 bg-opacity-20 text-gray-300 rounded text-sm hover:bg-opacity-30">1D</button>
+                    </div>
+                </div>
+                <div class="chart-container" style="height: 400px;">
+                    <canvas id="priceChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- Technical Indicators -->
+            <div class="glass-card rounded-xl p-6">
+                <h2 class="text-xl font-semibold text-white mb-6">📈 Technical Analysis</h2>
+                <div class="space-y-4">
+                    <!-- SMA Indicators -->
+                    <div class="bg-black bg-opacity-30 rounded-lg p-4">
+                        <h4 class="text-sm font-medium text-gray-300 mb-3">Moving Averages</h4>
+                        <div class="space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-400">SMA 10:</span>
+                                <span id="sma-10" class="text-sm font-mono text-white">$0.00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-400">SMA 20:</span>
+                                <span id="sma-20" class="text-sm font-mono text-white">$0.00</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Bollinger Bands -->
+                    <div class="bg-black bg-opacity-30 rounded-lg p-4">
+                        <h4 class="text-sm font-medium text-gray-300 mb-3">Bollinger Bands</h4>
+                        <div class="space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-400">Upper:</span>
+                                <span id="bb-upper" class="text-sm font-mono text-red-400">$0.00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-400">Lower:</span>
+                                <span id="bb-lower" class="text-sm font-mono text-green-400">$0.00</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- MACD -->
+                    <div class="bg-black bg-opacity-30 rounded-lg p-4">
+                        <h4 class="text-sm font-medium text-gray-300 mb-3">MACD</h4>
+                        <div class="flex justify-between">
+                            <span class="text-sm text-gray-400">Signal:</span>
+                            <span id="macd-value" class="text-sm font-mono text-white">0.0000</span>
+                        </div>
+                    </div>
+                    
+                    <!-- AI Prediction Panel -->
+                    <div class="bg-gradient-to-br from-purple-900 to-indigo-900 bg-opacity-50 rounded-lg p-4 border border-purple-400 border-opacity-30">
+                        <h4 class="text-sm font-medium text-purple-300 mb-3 flex items-center">
+                            🧠 AI Prediction
+                            <span id="ai-status-icon" class="ml-2">⚪</span>
+                            <span id="ai-status" class="text-xs ml-1 text-gray-400">Offline</span>
+                        </h4>
+                        <div class="space-y-3">
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm text-gray-400">Signal:</span>
+                                <span id="ai-prediction" class="text-sm font-bold px-2 py-1 rounded bg-gray-800 text-gray-400">N/A</span>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="text-gray-400">Confidence:</span>
+                                    <span id="ai-confidence" class="text-white font-mono">N/A</span>
+                                </div>
+                                <div class="w-full bg-gray-800 rounded-full h-2">
+                                    <div id="ai-confidence-bar" class="h-2 rounded-full transition-all duration-500" style="width: 0%;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trading Controls -->
+        <div class="grid gap-6 md:grid-cols-2">
+            <!-- Manual Trading -->
+            <div class="glass-card rounded-xl p-6">
+                <h2 class="text-xl font-semibold text-white mb-6">🎮 Manual Trading</h2>
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <button id="manual-buy" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition-colors">
+                        🟢 BUY
+                    </button>
+                    <button id="manual-sell" class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg transition-colors">
+                        🔴 SELL
+                    </button>
+                </div>
+                <div class="space-y-3">
+                    <div class="flex justify-between items-center">
+                        <label class="text-sm text-gray-300">Quantity:</label>
+                        <input type="number" id="trade-quantity" value="0.001" step="0.001" 
+                               class="bg-black bg-opacity-50 text-white px-3 py-1 rounded text-sm w-24">
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <label class="text-sm text-gray-300">Order Type:</label>
+                        <select id="order-type" class="bg-black bg-opacity-50 text-white px-3 py-1 rounded text-sm">
+                            <option value="market">Market</option>
+                            <option value="limit">Limit</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bot Controls -->
+            <div class="glass-card rounded-xl p-6">
+                <h2 class="text-xl font-semibold text-white mb-6">🤖 Bot Controls</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <button id="bot-start" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-colors">
+                        ▶️ Start Bot
+                    </button>
+                    <button id="bot-stop" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-6 rounded-lg transition-colors">
+                        ⏸️ Stop Bot
+                    </button>
+                </div>
+                <div class="mt-4 p-3 bg-black bg-opacity-30 rounded-lg">
+                    <div class="flex justify-between text-sm">
+                        <span class="text-gray-400">Bot Status:</span>
+                        <span id="bot-status" class="text-green-400 font-medium">Active</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Activity Feed -->
+        <div class="glass-card rounded-xl p-6">
+            <h2 class="text-xl font-semibold text-white mb-6">📋 Live Activity Feed</h2>
+            <div id="activity-feed" class="bg-black bg-opacity-30 rounded-lg p-4 h-64 overflow-y-auto font-mono text-sm space-y-1">
+                <div class="text-gray-400">Waiting for activity...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Socket.IO connection
+        const socket = io();
+        let updateCounter = 0;
+        let priceChart = null;
+        let lastPrice = 0;
+        
+        // Chart.js setup for candlestick
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        
+        function initializePriceChart() {
+            priceChart = new Chart(ctx, {
+                type: 'candlestick',
+                data: {
+                    datasets: [{
+                        label: 'BTC/USDT',
+                        data: [],
+                        color: {
+                            up: '#10b981',   // Green for bullish candles
+                            down: '#ef4444', // Red for bearish candles
+                            unchanged: '#6b7280' // Gray for neutral
+                        }
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                unit: 'minute',
+                                stepSize: 5
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            },
+                            ticks: {
+                                color: '#9ca3af'
+                            }
+                        },
+                        y: {
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            },
+                            ticks: {
+                                color: '#9ca3af',
+                                callback: function(value) {
+                                    return '$' + value.toLocaleString();
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            labels: {
+                                color: '#ffffff'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Socket.IO event handlers
+        socket.on('connect', () => {
+            document.getElementById('connection-status').innerHTML = '🟢 Connected';
+            document.getElementById('connection-status').className = 'px-3 py-1 rounded-full text-xs font-medium bg-green-500 text-white';
+            addActivity('🔗 Connected to trading server');
+        });
+
+        socket.on('disconnect', () => {
+            document.getElementById('connection-status').innerHTML = '🔴 Disconnected';
+            document.getElementById('connection-status').className = 'px-3 py-1 rounded-full text-xs font-medium bg-red-500 text-white';
+        });
+
+        socket.on('marketUpdate', (data) => {
+            updateCounter++;
+            updateDashboard(data);
+            document.getElementById('update-counter').textContent = updateCounter;
+            document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+        });
+
+        socket.on('tradeLog', (message) => {
+            addActivity(message);
+        });
+
+        function updateDashboard(data) {
+            // Update price with animation
+            const currentPriceEl = document.getElementById('current-price');
+            const priceArrowEl = document.getElementById('price-arrow');
+            const priceChangeEl = document.getElementById('price-change');
+            
+            if (data.price) {
+                const newPrice = parseFloat(data.price);
+                const priceDiff = newPrice - lastPrice;
+                
+                currentPriceEl.textContent = `$${newPrice.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+                
+                if (lastPrice > 0) {
+                    if (priceDiff > 0) {
+                        priceArrowEl.textContent = '↗️';
+                        currentPriceEl.className = 'text-2xl font-bold price-up';
+                        priceChangeEl.textContent = `+${((priceDiff/lastPrice)*100).toFixed(2)}%`;
+                        priceChangeEl.className = 'text-xs font-medium price-up';
+                    } else if (priceDiff < 0) {
+                        priceArrowEl.textContent = '↘️';
+                        currentPriceEl.className = 'text-2xl font-bold price-down';
+                        priceChangeEl.textContent = `${((priceDiff/lastPrice)*100).toFixed(2)}%`;
+                        priceChangeEl.className = 'text-xs font-medium price-down';
+                    } else {
+                        priceArrowEl.textContent = '➡️';
+                        currentPriceEl.className = 'text-2xl font-bold text-white';
+                        priceChangeEl.className = 'text-xs font-medium price-neutral';
+                    }
+                }
+                
+                lastPrice = newPrice;
+                
+                // Add candlestick data (simplified for now)
+                if (priceChart && priceChart.data.datasets[0].data.length < 100) {
+                    const now = new Date();
+                    const candle = {
+                        x: now,
+                        o: newPrice - (Math.random() * 100 - 50), // Mock OHLC data
+                        h: newPrice + Math.random() * 50,
+                        l: newPrice - Math.random() * 50,
+                        c: newPrice
+                    };
+                    priceChart.data.datasets[0].data.push(candle);
+                    priceChart.update('none');
+                }
+            }
+
+            // Update technical indicators
+            if (data.indicators) {
+                const rsi = data.indicators.rsi || 0;
+                document.getElementById('rsi-value').textContent = rsi.toFixed(1);
+                document.getElementById('rsi-bar').style.width = `${rsi}%`;
+                
+                // RSI color coding
+                const rsiBar = document.getElementById('rsi-bar');
+                if (rsi < 30) {
+                    rsiBar.style.background = '#ef4444'; // Red (oversold)
+                } else if (rsi > 70) {
+                    rsiBar.style.background = '#10b981'; // Green (overbought)  
+                } else {
+                    rsiBar.style.background = 'linear-gradient(90deg, #ef4444, #fbbf24, #10b981)';
+                }
+                
+                document.getElementById('sma-10').textContent = `$${(data.indicators.sma_10 || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+                document.getElementById('sma-20').textContent = `$${(data.indicators.sma_20 || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+                document.getElementById('bb-upper').textContent = `$${(data.indicators.bb_upper || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+                document.getElementById('bb-lower').textContent = `$${(data.indicators.bb_lower || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+                document.getElementById('macd-value').textContent = (data.indicators.macd || 0).toFixed(4);
+                
+                // Update AI prediction display
+                if (data.indicators.ai_enabled) {
+                    const aiPrediction = data.indicators.ai_prediction || 'N/A';
+                    const aiConfidence = data.indicators.ai_confidence || 0;
+                    const confidencePercent = (aiConfidence * 100).toFixed(0);
+                    
+                    // Update prediction signal with color coding
+                    const predictionEl = document.getElementById('ai-prediction');
+                    predictionEl.textContent = aiPrediction;
+                    
+                    if (aiPrediction === 'BUY') {
+                        predictionEl.className = 'text-sm font-bold px-2 py-1 rounded bg-green-600 text-white';
+                    } else if (aiPrediction === 'SELL') {
+                        predictionEl.className = 'text-sm font-bold px-2 py-1 rounded bg-red-600 text-white';
+                    } else {
+                        predictionEl.className = 'text-sm font-bold px-2 py-1 rounded bg-gray-600 text-white';
+                    }
+                    
+                    // Update confidence
+                    document.getElementById('ai-confidence').textContent = `${confidencePercent}%`;
+                    document.getElementById('ai-confidence-bar').style.width = `${confidencePercent}%`;
+                    
+                    // Update confidence bar color
+                    const confidenceBar = document.getElementById('ai-confidence-bar');
+                    if (aiConfidence > 0.7) {
+                        confidenceBar.style.background = 'linear-gradient(90deg, #10b981, #059669)'; // High confidence - green
+                    } else if (aiConfidence > 0.5) {
+                        confidenceBar.style.background = 'linear-gradient(90deg, #fbbf24, #f59e0b)'; // Medium confidence - yellow
+                    } else {
+                        confidenceBar.style.background = 'linear-gradient(90deg, #6366f1, #4f46e5)'; // Low confidence - purple
+                    }
+                    
+                    // Update AI status
+                    document.getElementById('ai-status-icon').textContent = '🟢';
+                    document.getElementById('ai-status').textContent = 'Online';
+                } else {
+                    // AI disabled
+                    document.getElementById('ai-prediction').textContent = 'Disabled';
+                    document.getElementById('ai-prediction').className = 'text-sm font-bold px-2 py-1 rounded bg-gray-800 text-gray-400';
+                    document.getElementById('ai-confidence').textContent = 'N/A';
+                    document.getElementById('ai-confidence-bar').style.width = '0%';
+                    document.getElementById('ai-status-icon').textContent = '⚪';
+                    document.getElementById('ai-status').textContent = 'Offline';
+                }
+            }
+
+            // Update balances
+            if (data.balance) {
+                document.getElementById('usdt-balance').textContent = `$${(data.balance.USDT || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+                document.getElementById('btc-balance').textContent = (data.balance.BTC || 0).toFixed(6);
+            }
+        }
+
+        function addActivity(message) {
+            const feed = document.getElementById('activity-feed');
+            const timestamp = new Date().toLocaleTimeString();
+            const entry = document.createElement('div');
+            entry.className = 'text-green-300';
+            entry.innerHTML = `<span class="text-gray-500">[${timestamp}]</span> ${message}`;
+            
+            if (feed.children.length > 50) {
+                feed.removeChild(feed.firstChild);
+            }
+            
+            feed.appendChild(entry);
+            feed.scrollTop = feed.scrollHeight;
+        }
+
+        // Manual trading controls
+        document.getElementById('manual-buy').addEventListener('click', () => {
+            const quantity = document.getElementById('trade-quantity').value;
+            socket.emit('manualTrade', { action: 'buy', quantity: parseFloat(quantity) });
+            addActivity(`🎮 Manual BUY order for ${quantity} BTC`);
+        });
+
+        document.getElementById('manual-sell').addEventListener('click', () => {
+            const quantity = document.getElementById('trade-quantity').value;
+            socket.emit('manualTrade', { action: 'sell', quantity: parseFloat(quantity) });
+            addActivity(`🎮 Manual SELL order for ${quantity} BTC`);
+        });
+
+        // Bot controls
+        document.getElementById('bot-start').addEventListener('click', () => {
+            socket.emit('botControl', { action: 'start' });
+            document.getElementById('bot-status').textContent = 'Starting...';
+            addActivity('🚀 Starting trading bot');
+        });
+
+        document.getElementById('bot-stop').addEventListener('click', () => {
+            socket.emit('botControl', { action: 'stop' });
+            document.getElementById('bot-status').textContent = 'Stopping...';
+            addActivity('🛑 Stopping trading bot');
+        });
+
+        // Initialize chart when page loads
+        window.addEventListener('load', () => {
+            initializePriceChart();
+            addActivity('📊 Professional dashboard initialized');
+        });
+    </script>
+</body>
+</html>

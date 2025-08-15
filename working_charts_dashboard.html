@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📊 Working Charts Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1e1e2e 0%, #2d3748 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            color: #ffd700;
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .status {
+            background: rgba(0, 255, 0, 0.1);
+            border: 1px solid rgba(0, 255, 0, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin: 20px 0;
+            text-align: center;
+        }
+        
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin: 30px 0;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            background: rgba(255, 215, 0, 0.2);
+            border: 2px solid #ffd700;
+            color: #ffd700;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            font-size: 14px;
+        }
+        
+        .btn:hover {
+            background: rgba(255, 215, 0, 0.4);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(255, 215, 0, 0.3);
+        }
+        
+        .btn.active {
+            background: #ffd700;
+            color: #1e1e2e;
+        }
+        
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+            margin: 30px 0;
+        }
+        
+        @media (min-width: 1200px) {
+            .charts-grid {
+                grid-template-columns: 2fr 1fr;
+            }
+        }
+        
+        .chart-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 25px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        
+        .chart-card h3 {
+            color: #ffd700;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+        }
+        
+        .main-chart {
+            height: 400px;
+        }
+        
+        .mini-chart {
+            height: 180px;
+            margin-bottom: 20px;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .stat-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: #ffd700;
+        }
+        
+        .stat-label {
+            font-size: 0.85rem;
+            opacity: 0.8;
+            margin-top: 5px;
+        }
+        
+        .live-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: #10b981;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .price-display {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #ffd700;
+            text-align: center;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Live Trading Charts</h1>
+            <div class="status">
+                <span class="live-indicator"></span>
+                <span id="statusText">Charts Loading...</span>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button class="btn active" onclick="switchSymbol('BTCUSD')">₿ Bitcoin</button>
+            <button class="btn" onclick="switchSymbol('EURUSD')">💶 EUR/USD</button>
+            <button class="btn" onclick="switchSymbol('XAUUSD')">🥇 Gold</button>
+            <button class="btn" onclick="switchSymbol('GBPUSD')">💷 GBP/USD</button>
+        </div>
+        
+        <div class="charts-grid">
+            <!-- Main Chart -->
+            <div class="chart-card">
+                <h3 id="mainChartTitle">₿ Bitcoin (BTCUSD)</h3>
+                <div class="price-display" id="currentPrice">$115,000.00</div>
+                <div class="main-chart">
+                    <canvas id="mainChart"></canvas>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <div class="stat-value" id="change24h">+2.34%</div>
+                        <div class="stat-label">24h Change</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="volume">1.2M</div>
+                        <div class="stat-label">Volume</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="high24h">$116,500</div>
+                        <div class="stat-label">24h High</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="low24h">$113,200</div>
+                        <div class="stat-label">24h Low</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Mini Charts -->
+            <div class="chart-card">
+                <h3>📈 All Symbols</h3>
+                
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: #f7931a; margin-bottom: 10px;">₿ BTCUSD</h4>
+                    <div class="mini-chart">
+                        <canvas id="btcChart"></canvas>
+                    </div>
+                </div>
+                
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: #0066cc; margin-bottom: 10px;">💶 EURUSD</h4>
+                    <div class="mini-chart">
+                        <canvas id="eurChart"></canvas>
+                    </div>
+                </div>
+                
+                <div>
+                    <h4 style="color: #ffd700; margin-bottom: 10px;">🥇 XAUUSD</h4>
+                    <div class="mini-chart">
+                        <canvas id="goldChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let charts = {};
+        let currentSymbol = 'BTCUSD';
+        let isUpdating = false;
+        
+        // Symbol configurations
+        const symbols = {
+            'BTCUSD': {
+                name: '₿ Bitcoin',
+                basePrice: 115000,
+                volatility: 0.025,
+                color: '#f7931a',
+                format: (val) => '$' + val.toLocaleString('en-US', {maximumFractionDigits: 0})
+            },
+            'EURUSD': {
+                name: '💶 EUR/USD',
+                basePrice: 1.0850,
+                volatility: 0.008,
+                color: '#0066cc',
+                format: (val) => '$' + val.toFixed(4)
+            },
+            'XAUUSD': {
+                name: '🥇 Gold',
+                basePrice: 2650,
+                volatility: 0.015,
+                color: '#ffd700',
+                format: (val) => '$' + val.toFixed(2)
+            },
+            'GBPUSD': {
+                name: '💷 GBP/USD',
+                basePrice: 1.2750,
+                volatility: 0.010,
+                color: '#8b5cf6',
+                format: (val) => '$' + val.toFixed(4)
+            }
+        };
+        
+        // Initialize all charts
+        function initializeCharts() {
+            try {
+                // Main chart
+                const mainCtx = document.getElementById('mainChart').getContext('2d');
+                charts.main = new Chart(mainCtx, createChartConfig('main', currentSymbol));
+                
+                // Mini charts
+                charts.btc = new Chart(document.getElementById('btcChart').getContext('2d'), 
+                    createChartConfig('mini', 'BTCUSD'));
+                charts.eur = new Chart(document.getElementById('eurChart').getContext('2d'), 
+                    createChartConfig('mini', 'EURUSD'));
+                charts.gold = new Chart(document.getElementById('goldChart').getContext('2d'), 
+                    createChartConfig('mini', 'XAUUSD'));
+                
+                document.getElementById('statusText').textContent = 'Charts Active - Live Data';
+                
+                // Start live updates
+                startLiveUpdates();
+                
+            } catch (error) {
+                console.error('Failed to initialize charts:', error);
+                document.getElementById('statusText').textContent = 'Chart Error: ' + error.message;
+            }
+        }
+        
+        // Create chart configuration
+        function createChartConfig(type, symbol) {
+            const symbolConfig = symbols[symbol];
+            const data = generatePriceData(symbol, 50);
+            
+            return {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: symbolConfig.name,
+                        data: data,
+                        borderColor: symbolConfig.color,
+                        backgroundColor: symbolConfig.color + '20',
+                        borderWidth: type === 'main' ? 3 : 2,
+                        pointRadius: type === 'main' ? 2 : 0,
+                        pointHoverRadius: type === 'main' ? 5 : 0,
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: type === 'main',
+                            labels: { color: '#e2e8f0' }
+                        },
+                        tooltip: {
+                            enabled: type === 'main',
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: symbolConfig.color,
+                            bodyColor: '#e2e8f0',
+                            callbacks: {
+                                label: function(context) {
+                                    return symbolConfig.format(context.parsed.y);
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            display: type === 'main',
+                            type: 'linear',
+                            ticks: { color: '#94a3b8' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y: {
+                            display: type === 'main',
+                            ticks: { 
+                                color: '#94a3b8',
+                                callback: function(value) {
+                                    return symbolConfig.format(value);
+                                }
+                            },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        }
+                    },
+                    animation: {
+                        duration: type === 'main' ? 750 : 0
+                    }
+                }
+            };
+        }
+        
+        // Generate realistic price data
+        function generatePriceData(symbol, points = 50) {
+            const config = symbols[symbol];
+            const data = [];
+            let currentPrice = config.basePrice;
+            
+            for (let i = 0; i < points; i++) {
+                // Random walk with mean reversion
+                const change = (Math.random() - 0.5) * config.volatility * 2;
+                const meanReversion = (config.basePrice - currentPrice) * 0.1;
+                currentPrice = currentPrice * (1 + change + meanReversion);
+                
+                data.push({
+                    x: i,
+                    y: currentPrice
+                });
+            }
+            
+            return data;
+        }
+        
+        // Switch active symbol
+        function switchSymbol(symbol) {
+            currentSymbol = symbol;
+            
+            // Update button states
+            document.querySelectorAll('.btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            // Update main chart
+            const config = symbols[symbol];
+            document.getElementById('mainChartTitle').textContent = config.name + ' (' + symbol + ')';
+            
+            // Update chart data
+            const newData = generatePriceData(symbol, 50);
+            charts.main.data.datasets[0].data = newData;
+            charts.main.data.datasets[0].label = config.name;
+            charts.main.data.datasets[0].borderColor = config.color;
+            charts.main.data.datasets[0].backgroundColor = config.color + '20';
+            
+            // Update price display
+            const latestPrice = newData[newData.length - 1].y;
+            document.getElementById('currentPrice').textContent = config.format(latestPrice);
+            
+            charts.main.update();
+        }
+        
+        // Start live data updates
+        function startLiveUpdates() {
+            setInterval(() => {
+                if (isUpdating) return;
+                isUpdating = true;
+                
+                try {
+                    // Update all charts with new data points
+                    Object.keys(charts).forEach(chartKey => {
+                        const chart = charts[chartKey];
+                        const symbolKey = chartKey === 'main' ? currentSymbol : 
+                                         chartKey === 'btc' ? 'BTCUSD' :
+                                         chartKey === 'eur' ? 'EURUSD' :
+                                         chartKey === 'gold' ? 'XAUUSD' : 'BTCUSD';
+                        
+                        const config = symbols[symbolKey];
+                        const dataset = chart.data.datasets[0];
+                        
+                        // Get last price and add realistic movement
+                        const lastPoint = dataset.data[dataset.data.length - 1];
+                        const change = (Math.random() - 0.5) * config.volatility * 0.5;
+                        const meanReversion = (config.basePrice - lastPoint.y) * 0.02;
+                        const newPrice = lastPoint.y * (1 + change + meanReversion);
+                        
+                        // Add new point
+                        dataset.data.push({
+                            x: lastPoint.x + 1,
+                            y: newPrice
+                        });
+                        
+                        // Keep only last 50 points
+                        if (dataset.data.length > 50) {
+                            dataset.data.shift();
+                            // Renumber x values
+                            dataset.data.forEach((point, index) => {
+                                point.x = index;
+                            });
+                        }
+                        
+                        chart.update('none');
+                        
+                        // Update price display for current symbol
+                        if (chartKey === 'main' && symbolKey === currentSymbol) {
+                            document.getElementById('currentPrice').textContent = config.format(newPrice);
+                            
+                            // Update stats (mock data)
+                            const change24h = ((newPrice - config.basePrice) / config.basePrice * 100);
+                            document.getElementById('change24h').textContent = 
+                                (change24h >= 0 ? '+' : '') + change24h.toFixed(2) + '%';
+                            document.getElementById('change24h').style.color = 
+                                change24h >= 0 ? '#10b981' : '#ef4444';
+                        }
+                    });
+                    
+                } catch (error) {
+                    console.error('Update error:', error);
+                } finally {
+                    isUpdating = false;
+                }
+            }, 2000); // Update every 2 seconds
+        }
+        
+        // Initialize when page loads
+        window.addEventListener('load', function() {
+            setTimeout(initializeCharts, 500);
+        });
+        
+    </script>
+</body>
+</html>

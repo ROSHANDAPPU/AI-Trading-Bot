@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚀 Trading Dashboard - Simple Version</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/socket.io-client@4/dist/socket.io.js"></script>
+</head>
+<body class="bg-gray-100 p-8">
+    <div class="max-w-6xl mx-auto">
+        <h1 class="text-4xl font-bold text-center mb-8">⚡ Real-time Trading Dashboard</h1>
+        
+        <!-- Connection Status -->
+        <div id="status" class="mb-6 p-4 rounded-lg bg-yellow-100 text-yellow-800">
+            🔌 Connecting to server...
+        </div>
+        
+        <!-- Price Display -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold mb-2">BTC/USDT Price</h3>
+                <div id="price" class="text-2xl font-bold text-blue-600">$0</div>
+                <div class="text-sm text-gray-500">Real-time price</div>
+            </div>
+            
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold mb-2">USDT Balance</h3>
+                <div id="usdt-balance" class="text-2xl font-bold text-green-600">$0</div>
+                <div class="text-sm text-gray-500">Available USDT</div>
+            </div>
+            
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold mb-2">BTC Balance</h3>
+                <div id="btc-balance" class="text-2xl font-bold text-orange-600">0.000000</div>
+                <div class="text-sm text-gray-500">Available BTC</div>
+            </div>
+            
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold mb-2">RSI</h3>
+                <div id="rsi" class="text-2xl font-bold text-purple-600">0</div>
+                <div class="text-sm text-gray-500">Technical indicator</div>
+            </div>
+        </div>
+        
+        <!-- Trading Controls -->
+        <div class="bg-white p-6 rounded-lg shadow mb-8">
+            <h3 class="text-xl font-semibold mb-4">Trading Controls</h3>
+            <div class="flex gap-4 justify-center">
+                <button id="buy-btn" class="bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition">
+                    🚀 Buy BTC
+                </button>
+                <button id="sell-btn" class="bg-red-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-red-700 transition">
+                    📈 Sell BTC
+                </button>
+                <button id="hold-btn" class="bg-gray-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-gray-700 transition">
+                    ⏸️ Hold
+                </button>
+            </div>
+        </div>
+        
+        <!-- Activity Log -->
+        <div class="bg-white p-6 rounded-lg shadow">
+            <h3 class="text-xl font-semibold mb-4">Live Activity Feed</h3>
+            <div id="log" class="h-64 overflow-y-auto bg-gray-50 p-4 rounded font-mono text-sm">
+                <div class="text-gray-500">Waiting for activity...</div>
+            </div>
+        </div>
+        
+        <!-- Update Counter -->
+        <div class="mt-4 text-center text-gray-500">
+            Updates received: <span id="update-count" class="font-bold">0</span>
+        </div>
+    </div>
+
+    <script>
+        let socket = null;
+        let updateCount = 0;
+        let isConnected = false;
+        
+        // DOM elements
+        const statusEl = document.getElementById('status');
+        const priceEl = document.getElementById('price');
+        const usdtBalanceEl = document.getElementById('usdt-balance');
+        const btcBalanceEl = document.getElementById('btc-balance');
+        const rsiEl = document.getElementById('rsi');
+        const logEl = document.getElementById('log');
+        const updateCountEl = document.getElementById('update-count');
+        
+        // Initialize Socket.IO connection
+        function initializeSocket() {
+            console.log('🔌 Initializing Socket.IO connection...');
+            
+            socket = io('http://localhost:3001');
+            
+            socket.on('connect', () => {
+                console.log('✅ Socket.IO connected!');
+                isConnected = true;
+                statusEl.className = 'mb-6 p-4 rounded-lg bg-green-100 text-green-800';
+                statusEl.innerHTML = '✅ Connected to real-time server';
+                addLog('🔌 Socket.IO connection established');
+            });
+            
+            socket.on('disconnect', () => {
+                console.log('❌ Socket.IO disconnected');
+                isConnected = false;
+                statusEl.className = 'mb-6 p-4 rounded-lg bg-red-100 text-red-800';
+                statusEl.innerHTML = '❌ Disconnected from server';
+                addLog('⚠️ Connection lost');
+            });
+            
+            // Listen for initial data
+            socket.on('initial-data', (data) => {
+                console.log('📊 Initial data received:', data);
+                updateDisplay(data);
+                addLog('📊 Initial data loaded');
+            });
+            
+            // Listen for price updates
+            socket.on('price-update', (data) => {
+                console.log('💰 Price update:', data);
+                updateDisplay(data);
+                updateCount++;
+                updateCountEl.textContent = updateCount;
+            });
+            
+            // Listen for new log entries
+            socket.on('new-log', (data) => {
+                console.log('📝 New log:', data);
+                addLog(data.entry);
+            });
+            
+            // Listen for trade execution
+            socket.on('trade-executed', (data) => {
+                console.log('🔄 Trade executed:', data);
+                addLog(`🔄 ${data.action} trade executed at $${data.price}`);
+            });
+        }
+        
+        // Update display with new data
+        function updateDisplay(data) {
+            if (data.price) {
+                priceEl.textContent = `$${data.price.toLocaleString()}`;
+            }
+            
+            if (data.balance) {
+                usdtBalanceEl.textContent = `$${data.balance.USDT?.toLocaleString() || '0'}`;
+                btcBalanceEl.textContent = data.balance.BTC?.toFixed(6) || '0.000000';
+            }
+            
+            if (data.indicators && data.indicators.rsi) {
+                const rsi = data.indicators.rsi;
+                rsiEl.textContent = rsi.toFixed(1);
+                
+                // Color code RSI
+                if (rsi > 70) {
+                    rsiEl.className = 'text-2xl font-bold text-red-600';
+                } else if (rsi < 30) {
+                    rsiEl.className = 'text-2xl font-bold text-green-600';
+                } else {
+                    rsiEl.className = 'text-2xl font-bold text-purple-600';
+                }
+            }
+        }
+        
+        // Add log entry
+        function addLog(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.className = 'mb-1';
+            
+            // Color code different types of messages
+            if (message.includes('BUY')) {
+                logEntry.className += ' text-green-600';
+            } else if (message.includes('SELL')) {
+                logEntry.className += ' text-red-600';
+            } else if (message.includes('ERROR') || message.includes('❌')) {
+                logEntry.className += ' text-red-500';
+            } else if (message.includes('✅') || message.includes('Connected')) {
+                logEntry.className += ' text-green-500';
+            } else if (message.includes('📡')) {
+                logEntry.className += ' text-blue-500';
+            }
+            
+            logEntry.textContent = message;
+            
+            // Clear "waiting" message if it exists
+            if (logEl.querySelector('.text-gray-500')) {
+                logEl.innerHTML = '';
+            }
+            
+            logEl.insertBefore(logEntry, logEl.firstChild);
+            
+            // Keep only last 50 entries
+            while (logEl.children.length > 50) {
+                logEl.removeChild(logEl.lastChild);
+            }
+        }
+        
+        // Trading button handlers
+        document.getElementById('buy-btn').addEventListener('click', () => {
+            if (isConnected) {
+                socket.emit('manual-trade', { action: 'buy' });
+                addLog('🟢 Buy order submitted');
+            } else {
+                addLog('❌ Not connected to server');
+            }
+        });
+        
+        document.getElementById('sell-btn').addEventListener('click', () => {
+            if (isConnected) {
+                socket.emit('manual-trade', { action: 'sell' });
+                addLog('🔴 Sell order submitted');
+            } else {
+                addLog('❌ Not connected to server');
+            }
+        });
+        
+        document.getElementById('hold-btn').addEventListener('click', () => {
+            if (isConnected) {
+                socket.emit('manual-trade', { action: 'hold' });
+                addLog('⏸️ Hold command submitted');
+            } else {
+                addLog('❌ Not connected to server');
+            }
+        });
+        
+        // Fallback HTTP polling if Socket.IO fails
+        function fallbackPolling() {
+            setInterval(async () => {
+                if (isConnected) return; // Skip if Socket.IO is working
+                
+                try {
+                    const response = await fetch('/api/data');
+                    if (response.ok) {
+                        const data = await response.json();
+                        updateDisplay(data);
+                        updateCount++;
+                        updateCountEl.textContent = updateCount;
+                        
+                        if (!isConnected) {
+                            statusEl.className = 'mb-6 p-4 rounded-lg bg-yellow-100 text-yellow-800';
+                            statusEl.innerHTML = '⚠️ Using HTTP fallback (Socket.IO unavailable)';
+                        }
+                    }
+                } catch (error) {
+                    console.error('Fallback polling failed:', error);
+                    statusEl.className = 'mb-6 p-4 rounded-lg bg-red-100 text-red-800';
+                    statusEl.innerHTML = '❌ No connection to server';
+                }
+            }, 5000);
+        }
+        
+        // Initialize everything
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('🚀 Initializing dashboard...');
+            addLog('🚀 Dashboard starting...');
+            
+            initializeSocket();
+            fallbackPolling();
+            
+            addLog('✅ Dashboard initialized');
+        });
+    </script>
+</body>
+</html>

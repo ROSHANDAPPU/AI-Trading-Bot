@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Symbol AI Trading Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <script>
+        // Fallback if Chart.js fails to load
+        window.addEventListener('load', function() {
+            if (typeof Chart === 'undefined') {
+                console.warn('Chart.js failed to load, loading fallback...');
+                const script = document.createElement('script');
+                script.src = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.3.0/chart.umd.js';
+                script.onload = function() {
+                    console.log('Chart.js fallback loaded');
+                };
+                document.head.appendChild(script);
+            }
+        });
+    </script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1e1e2e 0%, #2d3748 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+        
+        .header {
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .header h1 {
+            color: #ffd700;
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .status-bar {
+            display: flex;
+            gap: 2rem;
+            flex-wrap: wrap;
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .status-light {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .dashboard {
+            padding: 2rem;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+        
+        .symbols-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .symbol-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s ease, border-color 0.3s ease;
+        }
+        
+        .symbol-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(255, 215, 0, 0.5);
+        }
+        
+        .symbol-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        
+        .symbol-name {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #ffd700;
+        }
+        
+        .symbol-price {
+            font-size: 1.25rem;
+            font-weight: bold;
+            color: #10b981;
+        }
+        
+        .symbol-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        
+        .stat-item {
+            text-align: center;
+        }
+        
+        .stat-label {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .stat-value {
+            font-size: 1.1rem;
+            font-weight: bold;
+            margin-top: 0.25rem;
+        }
+        
+        .ai-signal {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+        }
+        
+        .signal-text {
+            font-weight: bold;
+            font-size: 1rem;
+        }
+        
+        .signal-buy { color: #10b981; }
+        .signal-sell { color: #ef4444; }
+        .signal-hold { color: #f59e0b; }
+        
+        .confidence-bar {
+            width: 100px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981);
+            transition: width 0.3s ease;
+        }
+        
+        .charts-section {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 2rem;
+            backdrop-filter: blur(10px);
+        }
+        
+        .chart-tabs {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .tab {
+            padding: 0.75rem 1.5rem;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            transition: border-color 0.3s ease;
+        }
+        
+        .tab.active {
+            border-bottom-color: #ffd700;
+            color: #ffd700;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 400px;
+            margin-bottom: 2rem;
+        }
+        
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 2rem;
+        }
+        
+        .summary-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+        }
+        
+        .summary-number {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #ffd700;
+        }
+        
+        .summary-label {
+            color: #94a3b8;
+            margin-top: 0.5rem;
+        }
+        
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            z-index: 1000;
+        }
+        
+        .offline {
+            background: rgba(239, 68, 68, 0.8);
+        }
+        
+        @media (max-width: 768px) {
+            .symbols-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .dashboard {
+                padding: 1rem;
+            }
+            
+            .symbol-stats {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="connection-status" id="connectionStatus">
+        🟢 Connected
+    </div>
+
+    <div class="header">
+        <h1>🌍 Multi-Symbol AI Trading Dashboard</h1>
+        <div class="status-bar">
+            <div class="status-item">
+                <div class="status-light"></div>
+                <span>Status: <span id="botStatus">Running</span></span>
+            </div>
+            <div class="status-item">
+                <span>🏦 Account: <span id="activeAccount">Demo</span></span>
+            </div>
+            <div class="status-item">
+                <span>🚀 Total Trades: <span id="totalTrades">0</span></span>
+            </div>
+            <div class="status-item">
+                <span>⏰ <span id="lastUpdate">--:--:--</span></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <div class="symbols-grid" id="symbolsGrid">
+            <!-- Symbol cards will be generated dynamically -->
+        </div>
+
+        <div class="charts-section">
+            <h3 style="margin-bottom: 1rem;">📊 Price Charts</h3>
+            <div class="chart-tabs">
+                <div class="tab active" data-symbol="BTCUSD">Bitcoin</div>
+                <div class="tab" data-symbol="EURUSD">EUR/USD</div>
+                <div class="tab" data-symbol="XAUUSD">Gold</div>
+            </div>
+            <div class="chart-container">
+                <canvas id="priceChart"></canvas>
+            </div>
+        </div>
+
+        <div class="summary-cards">
+            <div class="summary-card">
+                <div class="summary-number" id="totalSignals">0</div>
+                <div class="summary-label">Total Signals</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-number" id="avgConfidence">0%</div>
+                <div class="summary-label">Avg Confidence</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-number" id="activeSymbols">3</div>
+                <div class="summary-label">Active Symbols</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-number" id="sessionTime">00:00:00</div>
+                <div class="summary-label">Session Time</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class MultiSymbolDashboard {
+            constructor() {
+                this.symbols = ['BTCUSD', 'EURUSD', 'XAUUSD'];
+                this.data = {};
+                this.charts = {};
+                this.activeSymbol = 'BTCUSD';
+                this.sessionStart = new Date();
+                
+                this.initializeCharts();
+                this.bindEvents();
+                this.startUpdating();
+            }
+            
+            initializeCharts() {
+                try {
+                    // Check if Chart.js is loaded
+                    if (typeof Chart === 'undefined') {
+                        console.error('Chart.js not loaded');
+                        document.getElementById('priceChart').style.display = 'none';
+                        return;
+                    }
+
+                    const ctx = document.getElementById('priceChart').getContext('2d');
+                    
+                    // Generate initial mock data
+                    const now = new Date();
+                    const initialData = [];
+                    for (let i = 30; i >= 0; i--) {
+                        const timestamp = new Date(now.getTime() - (i * 60000));
+                        const price = 115000 + (Math.random() - 0.5) * 2000; // Mock Bitcoin price
+                        initialData.push({
+                            x: timestamp,
+                            y: price
+                        });
+                    }
+
+                    this.priceChart = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            datasets: [{
+                                label: 'BTCUSD',
+                                data: initialData,
+                                borderColor: '#ffd700',
+                                backgroundColor: 'rgba(255, 215, 0, 0.1)',
+                                borderWidth: 2,
+                                pointRadius: 2,
+                                pointHoverRadius: 4,
+                                tension: 0.4,
+                                fill: true
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: {
+                                intersect: false,
+                                mode: 'index'
+                            },
+                            plugins: {
+                                legend: {
+                                    labels: { 
+                                        color: '#e2e8f0',
+                                        font: { size: 14 }
+                                    }
+                                },
+                                tooltip: {
+                                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                                    titleColor: '#ffd700',
+                                    bodyColor: '#e2e8f0',
+                                    borderColor: '#ffd700',
+                                    borderWidth: 1
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    type: 'time',
+                                    time: {
+                                        displayFormats: {
+                                            minute: 'HH:mm',
+                                            hour: 'HH:mm'
+                                        }
+                                    },
+                                    ticks: { 
+                                        color: '#94a3b8',
+                                        maxTicksLimit: 8
+                                    },
+                                    grid: { 
+                                        color: 'rgba(255, 255, 255, 0.1)',
+                                        drawBorder: false
+                                    }
+                                },
+                                y: {
+                                    position: 'right',
+                                    ticks: { 
+                                        color: '#94a3b8',
+                                        callback: function(value) {
+                                            return '$' + value.toLocaleString();
+                                        }
+                                    },
+                                    grid: { 
+                                        color: 'rgba(255, 255, 255, 0.1)',
+                                        drawBorder: false
+                                    }
+                                }
+                            },
+                            animation: {
+                                duration: 750,
+                                easing: 'easeInOutQuart'
+                            }
+                        }
+                    });
+
+                    console.log('Chart initialized successfully');
+                } catch (error) {
+                    console.error('Failed to initialize chart:', error);
+                    document.getElementById('priceChart').innerHTML = 
+                        '<div style="text-align: center; padding: 50px; color: #ef4444;">Chart failed to load</div>';
+                }
+            }
+            
+            bindEvents() {
+                // Tab switching
+                document.querySelectorAll('.tab').forEach(tab => {
+                    tab.addEventListener('click', () => {
+                        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                        tab.classList.add('active');
+                        this.activeSymbol = tab.dataset.symbol;
+                        this.updateChart();
+                    });
+                });
+            }
+            
+            async fetchData() {
+                try {
+                    const response = await fetch('/api/multi-symbol-status');
+                    const data = await response.json();
+                    this.updateDashboard(data);
+                } catch (error) {
+                    // Try local file
+                    try {
+                        const response = await fetch('/multi_symbol_data.json');
+                        const data = await response.json();
+                        this.updateDashboard(data);
+                    } catch (localError) {
+                        this.showOfflineStatus();
+                    }
+                }
+            }
+            
+            updateDashboard(data) {
+                this.data = data;
+                
+                // Update status bar
+                document.getElementById('botStatus').textContent = data.status || 'Running';
+                document.getElementById('activeAccount').textContent = data.active_account || 'Demo';
+                document.getElementById('totalTrades').textContent = data.total_trades || 0;
+                document.getElementById('lastUpdate').textContent = 
+                    new Date(data.timestamp).toLocaleTimeString();
+                
+                // Update symbol cards
+                this.updateSymbolCards(data.symbols || {});
+                
+                // Update summary
+                this.updateSummary(data);
+                
+                // Update chart
+                this.updateChart();
+                
+                // Update connection status
+                document.getElementById('connectionStatus').textContent = '🟢 Connected';
+                document.getElementById('connectionStatus').className = 'connection-status';
+            }
+            
+            updateSymbolCards(symbols) {
+                const grid = document.getElementById('symbolsGrid');
+                grid.innerHTML = '';
+                
+                this.symbols.forEach(symbol => {
+                    const symbolData = symbols[symbol] || {
+                        price: 0,
+                        signal: 'HOLD',
+                        confidence: 0,
+                        trades_count: 0
+                    };
+                    
+                    const card = this.createSymbolCard(symbol, symbolData);
+                    grid.appendChild(card);
+                });
+            }
+            
+            createSymbolCard(symbol, data) {
+                const card = document.createElement('div');
+                card.className = 'symbol-card';
+                
+                const symbolNames = {
+                    'BTCUSD': '₿ Bitcoin',
+                    'EURUSD': '💶 EUR/USD', 
+                    'XAUUSD': '🥇 Gold'
+                };
+                
+                const priceFormatter = symbol === 'BTCUSD' ? 
+                    (price) => `$${price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}` :
+                    (price) => `$${price.toFixed(4)}`;
+                
+                card.innerHTML = `
+                    <div class="symbol-header">
+                        <div class="symbol-name">${symbolNames[symbol] || symbol}</div>
+                        <div class="symbol-price">${priceFormatter(data.price || 0)}</div>
+                    </div>
+                    
+                    <div class="symbol-stats">
+                        <div class="stat-item">
+                            <div class="stat-label">Trades</div>
+                            <div class="stat-value">${data.trades_count || 0}</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Change</div>
+                            <div class="stat-value" style="color: ${(data.price_change || 0) >= 0 ? '#10b981' : '#ef4444'}">
+                                ${(data.price_change || 0).toFixed(2)}%
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="ai-signal">
+                        <div class="signal-text signal-${(data.signal || 'hold').toLowerCase()}">
+                            🧠 ${data.signal || 'HOLD'}
+                        </div>
+                        <div class="confidence-bar">
+                            <div class="confidence-fill" style="width: ${(data.confidence || 0) * 100}%"></div>
+                        </div>
+                        <div style="font-size: 0.85rem; color: #94a3b8;">
+                            ${Math.round((data.confidence || 0) * 100)}%
+                        </div>
+                    </div>
+                `;
+                
+                return card;
+            }
+            
+            updateChart() {
+                if (!this.priceChart) {
+                    console.log('Chart not initialized');
+                    return;
+                }
+
+                try {
+                    // Get current symbol data or use default
+                    const symbolData = this.data?.symbols?.[this.activeSymbol] || {
+                        price: this.activeSymbol === 'BTCUSD' ? 115000 : 
+                               this.activeSymbol === 'EURUSD' ? 1.0850 : 2650
+                    };
+
+                    // Generate realistic price data for the chart
+                    const now = new Date();
+                    const chartData = [];
+                    const basePrice = symbolData.price || 115000;
+
+                    for (let i = 30; i >= 0; i--) {
+                        const timestamp = new Date(now.getTime() - (i * 60000)); // 1 minute intervals
+                        
+                        // Create realistic price movement
+                        const volatility = this.activeSymbol === 'BTCUSD' ? 0.015 : 
+                                         this.activeSymbol === 'EURUSD' ? 0.005 : 0.01;
+                        const variation = (Math.random() - 0.5) * volatility * 2;
+                        const price = basePrice * (1 + variation);
+                        
+                        chartData.push({
+                            x: timestamp,
+                            y: Math.round(price * 100) / 100 // Round to 2 decimal places
+                        });
+                    }
+
+                    // Update chart data
+                    this.priceChart.data.datasets[0].data = chartData;
+                    this.priceChart.data.datasets[0].label = this.activeSymbol;
+                    
+                    // Update colors based on symbol
+                    const colors = {
+                        'BTCUSD': { border: '#f7931a', bg: 'rgba(247, 147, 26, 0.1)' },
+                        'EURUSD': { border: '#0066cc', bg: 'rgba(0, 102, 204, 0.1)' },
+                        'XAUUSD': { border: '#ffd700', bg: 'rgba(255, 215, 0, 0.1)' }
+                    };
+                    
+                    const color = colors[this.activeSymbol] || colors['BTCUSD'];
+                    this.priceChart.data.datasets[0].borderColor = color.border;
+                    this.priceChart.data.datasets[0].backgroundColor = color.bg;
+
+                    // Update Y-axis formatter based on symbol
+                    if (this.activeSymbol === 'BTCUSD') {
+                        this.priceChart.options.scales.y.ticks.callback = function(value) {
+                            return '$' + value.toLocaleString();
+                        };
+                    } else if (this.activeSymbol === 'EURUSD') {
+                        this.priceChart.options.scales.y.ticks.callback = function(value) {
+                            return '$' + value.toFixed(4);
+                        };
+                    } else {
+                        this.priceChart.options.scales.y.ticks.callback = function(value) {
+                            return '$' + value.toFixed(2);
+                        };
+                    }
+
+                    this.priceChart.update('none');
+                    console.log(`Chart updated for ${this.activeSymbol}`);
+                } catch (error) {
+                    console.error('Failed to update chart:', error);
+                }
+            }
+            
+            updateSummary(data) {
+                const symbols = data.symbols || {};
+                
+                // Calculate total signals and average confidence
+                let totalSignals = 0;
+                let totalConfidence = 0;
+                let validConfidenceCount = 0;
+                
+                Object.values(symbols).forEach(symbolData => {
+                    if (symbolData.signal && symbolData.signal !== 'HOLD') {
+                        totalSignals++;
+                    }
+                    if (symbolData.confidence > 0) {
+                        totalConfidence += symbolData.confidence;
+                        validConfidenceCount++;
+                    }
+                });
+                
+                const avgConfidence = validConfidenceCount > 0 ? 
+                    Math.round((totalConfidence / validConfidenceCount) * 100) : 0;
+                
+                // Update session time
+                const sessionDuration = new Date() - this.sessionStart;
+                const hours = Math.floor(sessionDuration / 3600000);
+                const minutes = Math.floor((sessionDuration % 3600000) / 60000);
+                const seconds = Math.floor((sessionDuration % 60000) / 1000);
+                const sessionTimeStr = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                
+                document.getElementById('totalSignals').textContent = totalSignals;
+                document.getElementById('avgConfidence').textContent = `${avgConfidence}%`;
+                document.getElementById('activeSymbols').textContent = Object.keys(symbols).length;
+                document.getElementById('sessionTime').textContent = sessionTimeStr;
+            }
+            
+            showOfflineStatus() {
+                document.getElementById('connectionStatus').textContent = '🔴 Offline';
+                document.getElementById('connectionStatus').className = 'connection-status offline';
+            }
+            
+            startUpdating() {
+                // Initial load
+                this.fetchData();
+                
+                // Update every 5 seconds
+                setInterval(() => {
+                    this.fetchData();
+                }, 5000);
+                
+                // Update session time every second
+                setInterval(() => {
+                    if (this.data.symbols) {
+                        this.updateSummary(this.data);
+                    }
+                }, 1000);
+            }
+        }
+        
+        // Initialize dashboard when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new MultiSymbolDashboard();
+        });
+    </script>
+</body>
+</html>

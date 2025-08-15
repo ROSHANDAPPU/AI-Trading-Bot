@@ -1,0 +1,72 @@
+# MT5 Configuration Template
+# Copy this file to config_mt5.py and update with your actual credentials
+
+MT5_ACCOUNTS = {
+    "high_leverage": {
+        "account": 000000000,  # Your high leverage account number
+        "password": "YourPassword",  # Your account password
+        "server": "YourBroker-Real",  # Your broker server
+        "leverage": 500,
+        "min_balance": 1000  # Minimum balance to use this account
+    },
+    "low_leverage": {
+        "account": 000000000,  # Your low leverage account number
+        "password": "YourPassword",  # Your account password
+        "server": "YourBroker-Real",  # Your broker server
+        "leverage": 100,
+        "min_balance": 100   # Minimum balance to use this account
+    },
+    "demo": {
+        "account": 000000000,  # Your demo account number
+        "password": "YourDemoPassword",  # Your demo password
+        "server": "MetaQuotes-Demo",  # Demo server
+        "leverage": 500,
+        "min_balance": 0     # No minimum for demo
+    }
+}
+
+# Telegram Configuration
+TELEGRAM_CONFIG = {
+    "bot_token": "YOUR_BOT_TOKEN_HERE",  # Get from @BotFather
+    "chat_id": "YOUR_CHAT_ID_HERE"      # Your Telegram chat ID
+}
+
+# Trading Settings
+SYMBOLS = ["EURUSD", "GBPJPY", "GBPUSD", "USDJPY"]  # Trading pairs
+TRADING_CONFIG = {
+    "symbol": "EURUSD",  # Default symbol
+    "symbols": SYMBOLS,   # All symbols to trade
+    "default_lot_size": 0.01,
+    "max_lot_size": 1.0,
+    "min_lot_size": 0.01,
+    "stop_loss_points": 100,    # Points for stop loss
+    "take_profit_points": 200,  # Points for take profit
+    "max_spread": 50,           # Maximum spread in points
+    "slippage": 10,             # Maximum slippage in points
+}
+
+# Risk Management
+RISK_MANAGEMENT = {
+    "risk_percent_per_trade": 1.0,     # Risk 1% of balance per trade
+    "max_daily_risk": 5.0,             # Maximum 5% daily risk
+    "max_open_positions": 3,           # Maximum simultaneous positions
+    "max_drawdown_percent": 10.0,      # Stop trading if drawdown > 10%
+    "min_margin_level": 200.0,         # Minimum margin level %
+}
+
+# AI Prediction Settings
+AI_CONFIG = {
+    "model_retrain_interval": 24,      # Hours between model retraining
+    "prediction_confidence_threshold": 0.7,  # Minimum confidence for trades
+    "feature_importance_threshold": 0.05,    # Minimum feature importance
+    "backtest_period_days": 30,        # Days for backtesting
+}
+
+# API Keys (Optional)
+API_KEYS = {
+    "binance_api_key": "YOUR_BINANCE_API_KEY",
+    "binance_secret_key": "YOUR_BINANCE_SECRET_KEY",
+    "alpha_vantage_key": "YOUR_ALPHA_VANTAGE_KEY",
+    "tradingview_username": "YOUR_TRADINGVIEW_USERNAME",
+    "tradingview_password": "YOUR_TRADINGVIEW_PASSWORD"
+}

@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⚡ Real-time Trading Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/socket.io-client@4/dist/socket.io.js"></script>
+    <style>
+        .animate-pulse-once {
+            animation: pulse-once 0.5s ease-in-out;
+        }
+        
+        @keyframes pulse-once {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="min-h-screen">
+        <!-- Header -->
+        <div class="gradient-bg text-white py-6 px-4">
+            <div class="max-w-7xl mx-auto">
+                <div class="flex justify-between items-center">
+                    <h1 class="text-3xl font-bold">⚡ Real-time Trading Dashboard</h1>
+                    <div class="flex items-center gap-4">
+                        <div id="connection-status" class="px-3 py-1 rounded-full text-sm font-medium bg-yellow-500">
+                            🔌 Connecting...
+                        </div>
+                        <div class="text-sm">
+                            Updates: <span id="update-counter" class="font-bold">0</span>
+                        </div>
+                        <div class="text-sm">
+                            Last: <span id="last-update">--:--:--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="max-w-7xl mx-auto p-6 space-y-6">
+            <!-- Key Metrics -->
+            <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-5">
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-sm font-medium text-gray-500">BTC/USDT Price</h3>
+                        <div id="live-indicator" class="w-2 h-2 bg-gray-400 rounded-full"></div>
+                    </div>
+                    <div id="btc-price" class="text-2xl font-bold text-blue-600">$0</div>
+                    <p class="text-xs text-gray-500">Real-time price</p>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-sm font-medium text-gray-500 mb-2">USDT Balance</h3>
+                    <div id="usdt-balance" class="text-2xl font-bold text-green-600">$0</div>
+                    <p class="text-xs text-gray-500">Available USDT</p>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-sm font-medium text-gray-500 mb-2">BTC Balance</h3>
+                    <div id="btc-balance" class="text-2xl font-bold text-orange-600">0.000000</div>
+                    <p class="text-xs text-gray-500">Available BTC</p>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-sm font-medium text-gray-500 mb-2">Position</h3>
+                    <div id="position" class="text-2xl font-bold">
+                        <span class="inline-flex items-center px-2 py-1 rounded text-sm font-medium bg-gray-100 text-gray-800">No Position</span>
+                    </div>
+                    <p class="text-xs text-gray-500">Current position</p>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-sm font-medium text-gray-500 mb-2">RSI (14)</h3>
+                    <div id="rsi-value" class="text-2xl font-bold text-purple-600">0.0</div>
+                    <p id="rsi-label" class="text-xs text-gray-500">Neutral</p>
+                </div>
+            </div>
+            
+            <!-- Technical Indicators -->
+            <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-sm font-medium text-gray-500 mb-2">SMA 10</h3>
+                    <div id="sma-10" class="text-xl font-bold">$0.00</div>
+                    <p class="text-xs text-gray-500">10-period average</p>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-sm font-medium text-gray-500 mb-2">SMA 20</h3>
+                    <div id="sma-20" class="text-xl font-bold">$0.00</div>
+                    <p class="text-xs text-gray-500">20-period average</p>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-sm font-medium text-gray-500 mb-2">Bollinger Bands</h3>
+                    <div class="space-y-1">
+                        <div class="text-sm">Upper: $<span id="bb-upper">0.00</span></div>
+                        <div class="text-sm">Lower: $<span id="bb-lower">0.00</span></div>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-sm font-medium text-gray-500 mb-2">MACD</h3>
+                    <div id="macd-value" class="text-xl font-bold">0.0000</div>
+                    <p class="text-xs text-gray-500">Momentum indicator</p>
+                </div>
+            </div>
+            
+            <!-- Trading Controls and Activity Log -->
+            <div class="grid gap-6 lg:grid-cols-2">
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 class="text-lg font-semibold mb-4">Real-time Trading Controls</h3>
+                    <div class="space-y-4">
+                        <div class="flex gap-4 justify-center">
+                            <button id="buy-btn" class="bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center gap-2">
+                                📈 Buy BTC
+                            </button>
+                            <button id="sell-btn" class="bg-red-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-red-700 transition-colors flex items-center gap-2">
+                                📉 Sell BTC
+                            </button>
+                            <button id="hold-btn" class="border border-gray-300 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-50 transition-colors">
+                                ⏸️ Hold
+                            </button>
+                        </div>
+                        <div id="trade-alert" class="p-3 rounded-md border border-blue-200 bg-blue-50">
+                            <p class="text-sm text-blue-800">
+                                <span id="socket-status">⚡ Real-time trades via Socket.IO</span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-sm border p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold">Live Activity Feed</h3>
+                        <div id="stream-indicator" class="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-800">
+                            📡 STREAMING
+                        </div>
+                    </div>
+                    <div id="activity-log" class="h-64 overflow-y-auto space-y-1 text-sm font-mono bg-gray-50 p-4 rounded">
+                        <div class="text-gray-500">Waiting for real-time activity...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let socket = null;
+        let updateCount = 0;
+        let isConnected = false;
+        
+        // DOM elements
+        const elements = {
+            connectionStatus: document.getElementById('connection-status'),
+            updateCounter: document.getElementById('update-counter'),
+            lastUpdate: document.getElementById('last-update'),
+            liveIndicator: document.getElementById('live-indicator'),
+            btcPrice: document.getElementById('btc-price'),
+            usdtBalance: document.getElementById('usdt-balance'),
+            btcBalance: document.getElementById('btc-balance'),
+            position: document.getElementById('position'),
+            rsiValue: document.getElementById('rsi-value'),
+            rsiLabel: document.getElementById('rsi-label'),
+            sma10: document.getElementById('sma-10'),
+            sma20: document.getElementById('sma-20'),
+            bbUpper: document.getElementById('bb-upper'),
+            bbLower: document.getElementById('bb-lower'),
+            macdValue: document.getElementById('macd-value'),
+            activityLog: document.getElementById('activity-log'),
+            socketStatus: document.getElementById('socket-status'),
+            streamIndicator: document.getElementById('stream-indicator')
+        };
+        
+        // Initialize Socket.IO connection
+        function initializeSocket() {
+            console.log('🔌 Initializing Socket.IO connection...');
+            
+            socket = io('http://localhost:3001');
+            
+            socket.on('connect', () => {
+                console.log('✅ Socket.IO connected!');
+                isConnected = true;
+                updateConnectionStatus(true);
+                addLogEntry('🔌 Real-time connection established');
+            });
+            
+            socket.on('disconnect', () => {
+                console.log('❌ Socket.IO disconnected');
+                isConnected = false;
+                updateConnectionStatus(false);
+                addLogEntry('⚠️ Real-time connection lost');
+            });
+            
+            socket.on('initial-data', (data) => {
+                console.log('📊 Initial data received:', data);
+                updateDisplay(data);
+                addLogEntry('📊 Initial data loaded');
+            });
+            
+            socket.on('price-update', (data) => {
+                console.log('💰 Price update received');
+                updateDisplay(data);
+                updateCount++;
+                elements.updateCounter.textContent = updateCount;
+                elements.lastUpdate.textContent = new Date().toLocaleTimeString();
+                
+                // Flash live indicator
+                elements.liveIndicator.className = 'w-2 h-2 bg-green-500 rounded-full animate-pulse-once';
+                setTimeout(() => {
+                    elements.liveIndicator.className = 'w-2 h-2 bg-green-500 rounded-full';
+                }, 500);
+            });
+            
+            socket.on('new-log', (data) => {
+                console.log('📝 New log entry received');
+                addLogEntry(data.entry);
+            });
+            
+            socket.on('trade-executed', (data) => {
+                console.log('🔄 Trade executed:', data);
+                addLogEntry(`🔄 ${data.action?.toUpperCase()} trade executed`);
+            });
+        }
+        
+        // Update connection status
+        function updateConnectionStatus(connected) {
+            if (connected) {
+                elements.connectionStatus.className = 'px-3 py-1 rounded-full text-sm font-medium bg-green-500 text-white';
+                elements.connectionStatus.textContent = '✅ Connected';
+                elements.socketStatus.textContent = '⚡ Real-time trades via Socket.IO';
+                elements.streamIndicator.textContent = '📡 LIVE';
+                elements.streamIndicator.className = 'inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-800';
+            } else {
+                elements.connectionStatus.className = 'px-3 py-1 rounded-full text-sm font-medium bg-red-500 text-white';
+                elements.connectionStatus.textContent = '❌ Disconnected';
+                elements.socketStatus.textContent = '⚠️ Socket.IO connection required';
+                elements.streamIndicator.textContent = '📡 OFFLINE';
+                elements.streamIndicator.className = 'inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-800';
+            }
+        }
+        
+        // Update display with new data
+        function updateDisplay(data) {
+            try {
+                if (data.price) {
+                    elements.btcPrice.textContent = `$${data.price.toLocaleString()}`;
+                }
+                
+                if (data.balance) {
+                    elements.usdtBalance.textContent = `$${(data.balance.USDT || 0).toLocaleString()}`;
+                    elements.btcBalance.textContent = (data.balance.BTC || 0).toFixed(6);
+                }
+                
+                if (data.position) {
+                    elements.position.innerHTML = `<span class="inline-flex items-center px-2 py-1 rounded text-sm font-medium bg-blue-100 text-blue-800">${data.position}</span>`;
+                } else {
+                    elements.position.innerHTML = `<span class="inline-flex items-center px-2 py-1 rounded text-sm font-medium bg-gray-100 text-gray-800">No Position</span>`;
+                }
+                
+                if (data.indicators) {
+                    const indicators = data.indicators;
+                    
+                    // RSI
+                    if (indicators.rsi) {
+                        const rsi = indicators.rsi;
+                        elements.rsiValue.textContent = rsi.toFixed(1);
+                        
+                        if (rsi > 70) {
+                            elements.rsiValue.className = 'text-2xl font-bold text-red-500';
+                            elements.rsiLabel.textContent = 'Overbought';
+                        } else if (rsi < 30) {
+                            elements.rsiValue.className = 'text-2xl font-bold text-green-500';
+                            elements.rsiLabel.textContent = 'Oversold';
+                        } else {
+                            elements.rsiValue.className = 'text-2xl font-bold text-purple-600';
+                            elements.rsiLabel.textContent = 'Neutral';
+                        }
+                    }
+                    
+                    // Moving Averages
+                    if (indicators.sma_10) {
+                        elements.sma10.textContent = `$${indicators.sma_10.toFixed(2)}`;
+                    }
+                    if (indicators.sma_20) {
+                        elements.sma20.textContent = `$${indicators.sma_20.toFixed(2)}`;
+                    }
+                    
+                    // Bollinger Bands
+                    if (indicators.bb_upper) {
+                        elements.bbUpper.textContent = indicators.bb_upper.toFixed(2);
+                    }
+                    if (indicators.bb_lower) {
+                        elements.bbLower.textContent = indicators.bb_lower.toFixed(2);
+                    }
+                    
+                    // MACD
+                    if (indicators.macd !== undefined) {
+                        const macd = indicators.macd;
+                        elements.macdValue.textContent = macd.toFixed(4);
+                        elements.macdValue.className = `text-xl font-bold ${macd > 0 ? 'text-green-500' : 'text-red-500'}`;
+                    }
+                }
+            } catch (error) {
+                console.error('Error updating display:', error);
+            }
+        }
+        
+        // Add log entry
+        function addLogEntry(message) {
+            try {
+                const logEntry = document.createElement('div');
+                logEntry.className = 'mb-1 animate-pulse-once';
+                
+                // Color code different types of messages
+                if (message.includes('BUY') || message.includes('🟢')) {
+                    logEntry.className += ' text-green-600';
+                } else if (message.includes('SELL') || message.includes('🔴')) {
+                    logEntry.className += ' text-red-600';
+                } else if (message.includes('ERROR') || message.includes('❌')) {
+                    logEntry.className += ' text-red-500';
+                } else if (message.includes('✅') || message.includes('Connected')) {
+                    logEntry.className += ' text-green-500';
+                } else if (message.includes('📡')) {
+                    logEntry.className += ' text-blue-500';
+                } else if (message.includes('📱')) {
+                    logEntry.className += ' text-purple-500';
+                }
+                
+                logEntry.textContent = message;
+                
+                // Clear initial message if it exists
+                const waitingMsg = elements.activityLog.querySelector('.text-gray-500');
+                if (waitingMsg) {
+                    elements.activityLog.innerHTML = '';
+                }
+                
+                // Add new entry at the top
+                elements.activityLog.insertBefore(logEntry, elements.activityLog.firstChild);
+                
+                // Keep only last 100 entries
+                while (elements.activityLog.children.length > 100) {
+                    elements.activityLog.removeChild(elements.activityLog.lastChild);
+                }
+            } catch (error) {
+                console.error('Error adding log entry:', error);
+            }
+        }
+        
+        // Trading button handlers
+        function setupTradingButtons() {
+            document.getElementById('buy-btn').addEventListener('click', () => {
+                if (isConnected && socket) {
+                    socket.emit('manual-trade', { action: 'buy' });
+                    addLogEntry('🟢 Buy order submitted via Socket.IO');
+                } else {
+                    addLogEntry('❌ Not connected to server');
+                }
+            });
+            
+            document.getElementById('sell-btn').addEventListener('click', () => {
+                if (isConnected && socket) {
+                    socket.emit('manual-trade', { action: 'sell' });
+                    addLogEntry('🔴 Sell order submitted via Socket.IO');
+                } else {
+                    addLogEntry('❌ Not connected to server');
+                }
+            });
+            
+            document.getElementById('hold-btn').addEventListener('click', () => {
+                if (isConnected && socket) {
+                    socket.emit('manual-trade', { action: 'hold' });
+                    addLogEntry('⏸️ Hold command submitted');
+                } else {
+                    addLogEntry('❌ Not connected to server');
+                }
+            });
+        }
+        
+        // HTTP fallback
+        function setupHTTPFallback() {
+            setInterval(async () => {
+                if (isConnected) return; // Skip if Socket.IO is working
+                
+                try {
+                    const response = await fetch('/api/data');
+                    if (response.ok) {
+                        const data = await response.json();
+                        updateDisplay(data);
+                        updateCount++;
+                        elements.updateCounter.textContent = updateCount;
+                        elements.lastUpdate.textContent = new Date().toLocaleTimeString();
+                        
+                        elements.socketStatus.textContent = '⚠️ Using HTTP fallback';
+                    }
+                } catch (error) {
+                    console.error('HTTP fallback failed:', error);
+                }
+            }, 5000);
+        }
+        
+        // Initialize everything when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('🚀 Initializing Real-time Trading Dashboard...');
+            addLogEntry('🚀 Dashboard initializing...');
+            
+            // Initialize Socket.IO
+            initializeSocket();
+            
+            // Setup trading buttons
+            setupTradingButtons();
+            
+            // Setup HTTP fallback
+            setupHTTPFallback();
+            
+            addLogEntry('✅ Dashboard ready for real-time trading');
+        });
+    </script>
+</body>
+</html>
+
+        // Simple UI Components
+        const Card = ({ children, className = "" }) => (
+            <div className={`bg-white rounded-lg shadow-sm border ${className}`}>
+                {children}
+            </div>
+        );
+
+        const CardHeader = ({ children }) => (
+            <div className="p-6 pb-2">{children}</div>
+        );
+
+        const CardTitle = ({ children, className = "" }) => (
+            <h3 className={`text-lg font-semibold ${className}`}>{children}</h3>
+        );
+
+        const CardContent = ({ children }) => (
+            <div className="p-6 pt-0">{children}</div>
+        );
+
+        const Button = ({ children, onClick, className = "", disabled = false, variant = "default" }) => {
+            const baseClasses = "px-4 py-2 rounded-md font-medium transition-colors flex items-center";
+            const variants = {
+                default: "bg-blue-600 text-white hover:bg-blue-700",
+                outline: "border border-gray-300 text-gray-700 hover:bg-gray-50"
+            };
+            
+            return (
+                <button 
+                    onClick={onClick} 
+                    disabled={disabled}
+                    className={`${baseClasses} ${variants[variant]} ${className} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                    {children}
+                </button>
+            );
+        };
+
+        const Badge = ({ children, variant = "default", className = "" }) => {
+            const variants = {
+                default: "bg-gray-100 text-gray-800",
+                success: "bg-green-100 text-green-800",
+                destructive: "bg-red-100 text-red-800",
+                outline: "border border-gray-300 text-gray-700"
+            };
+            
+            return (
+                <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${variants[variant]} ${className}`}>
+                    {children}
+                </span>
+            );
+        };
+
+        const Alert = ({ children, className = "" }) => (
+            <div className={`p-4 rounded-md border ${className}`}>
+                {children}
+            </div>
+        );
+
+        const AlertDescription = ({ children, className = "" }) => (
+            <div className={`text-sm ${className}`}>{children}</div>
+        );
+
+        // Icons (simplified)
+        const TrendingUp = ({ className = "" }) => (
+            <svg className={`w-4 h-4 ${className}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                <polyline points="17 6 23 6 23 12"></polyline>
+            </svg>
+        );
+
+        const TrendingDown = ({ className = "" }) => (
+            <svg className={`w-4 h-4 ${className}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"></polyline>
+                <polyline points="17 18 23 18 23 12"></polyline>
+            </svg>
+        );
+
+        const Wifi = ({ className = "" }) => (
+            <svg className={`w-4 h-4 ${className}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+                <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                <line x1="12" y1="20" x2="12.01" y2="20"></line>
+            </svg>
+        );
+
+        const WifiOff = ({ className = "" }) => (
+            <svg className={`w-4 h-4 ${className}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+                <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+                <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+            </svg>
+        );
+
+        const Zap = ({ className = "" }) => (
+            <svg className={`w-4 h-4 ${className}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+        );
+
+        // Main Dashboard Component
+        function RealtimeDashboard() {
+            const [price, setPrice] = useState(null);
+            const [balance, setBalance] = useState({ USDT: 0, BTC: 0 });
+            const [tradeLog, setTradeLog] = useState([]);
+            const [chartData, setChartData] = useState([]);
+            const [indicators, setIndicators] = useState({
+                rsi: 0, sma_10: 0, sma_20: 0, bb_upper: 0, bb_lower: 0, macd: 0, volume: 0
+            });
+            const [socketConnected, setSocketConnected] = useState(false);
+            const [lastUpdate, setLastUpdate] = useState(null);
+            const [realTimeUpdates, setRealTimeUpdates] = useState(0);
+            const [notifications, setNotifications] = useState([]);
+            
+            const socketRef = useRef(null);
+
+            useEffect(() => {
+                // Initialize Socket.IO connection
+                socketRef.current = io('http://localhost:3001');
+                const socket = socketRef.current;
+
+                socket.on('connect', () => {
+                    console.log('🔌 Socket.IO connected');
+                    setSocketConnected(true);
+                    addNotification('🔌 Real-time connection established');
+                });
+
+                socket.on('disconnect', () => {
+                    console.log('🔌 Socket.IO disconnected');
+                    setSocketConnected(false);
+                    addNotification('⚠️ Real-time connection lost');
+                });
+
+                socket.on('initial-data', (data) => {
+                    setPrice(data.price);
+                    setBalance(data.balance);
+                    setTradeLog(data.tradeLog || []);
+                    setIndicators(data.indicators || {});
+                    setLastUpdate(new Date().toLocaleTimeString());
+                    
+                    if (data.priceHistory && data.indicatorHistory) {
+                        const formattedData = data.priceHistory.map((item, index) => {
+                            const indicators = data.indicatorHistory[index] || {};
+                            return {
+                                time: new Date(item.time).toLocaleTimeString(),
+                                price: item.price,
+                                ...indicators
+                            };
+                        });
+                        setChartData(formattedData);
+                    }
+                });
+
+                socket.on('price-update', (data) => {
+                    setPrice(data.price);
+                    setBalance(data.balance);
+                    setIndicators(data.indicators);
+                    setLastUpdate(new Date().toLocaleTimeString());
+                    setRealTimeUpdates(prev => prev + 1);
+                });
+
+                socket.on('chart-update', (data) => {
+                    setChartData(prev => {
+                        const newPoint = {
+                            time: data.pricePoint.time,
+                            price: data.pricePoint.price,
+                            ...data.indicatorPoint
+                        };
+                        return [...prev.slice(-49), newPoint];
+                    });
+                });
+
+                socket.on('new-log', (data) => {
+                    setTradeLog(prev => [data.entry, ...prev.slice(0, 99)]);
+                });
+
+                return () => socket.disconnect();
+            }, []);
+
+            const addNotification = (message) => {
+                setNotifications(prev => [...prev.slice(-2), {
+                    id: Date.now(),
+                    message,
+                    time: new Date().toLocaleTimeString()
+                }]);
+                setTimeout(() => {
+                    setNotifications(prev => prev.slice(1));
+                }, 5000);
+            };
+
+            const handleTrade = (action) => {
+                if (socketRef.current && socketConnected) {
+                    socketRef.current.emit('manual-trade', { action });
+                    addNotification(`${action.toUpperCase()} order submitted`);
+                }
+            };
+
+            const getRSIColor = (rsi) => {
+                if (rsi > 70) return "text-red-500";
+                if (rsi < 30) return "text-green-500";
+                return "text-yellow-500";
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-50 p-4">
+                    <div className="max-w-7xl mx-auto space-y-6">
+                        {/* Header */}
+                        <div className="flex justify-between items-center">
+                            <h1 className="text-3xl font-bold text-gray-900">⚡ Real-time Trading Dashboard</h1>
+                            <div className="flex items-center gap-4">
+                                <Badge variant={socketConnected ? "success" : "outline"} className="flex items-center gap-1">
+                                    {socketConnected ? <Zap className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                                    {socketConnected ? 'LIVE' : 'OFFLINE'}
+                                </Badge>
+                                <div className="text-sm text-gray-500">Updates: {realTimeUpdates}</div>
+                                {lastUpdate && <span className="text-sm text-gray-500">Last: {lastUpdate}</span>}
+                            </div>
+                        </div>
+
+                        {/* Connection Status */}
+                        {socketConnected && (
+                            <Alert className="border-green-200 bg-green-50">
+                                <AlertDescription className="text-green-800 flex items-center gap-2">
+                                    <Zap className="h-4 w-4" />
+                                    Real-time Socket.IO connection active - receiving live updates!
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
+                        {/* Notifications */}
+                        {notifications.map(notification => (
+                            <Alert key={notification.id} className="border-blue-200 bg-blue-50">
+                                <AlertDescription className="text-blue-800">
+                                    [{notification.time}] {notification.message}
+                                </AlertDescription>
+                            </Alert>
+                        ))}
+
+                        {/* Key Metrics */}
+                        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-sm flex items-center justify-between">
+                                        BTC/USDT Price
+                                        {socketConnected && <Zap className="h-4 w-4 text-green-500" />}
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="text-2xl font-bold">${price?.toLocaleString() || '0'}</div>
+                                    <p className="text-xs text-gray-500">
+                                        {socketConnected ? 'Live price' : 'Last known'}
+                                    </p>
+                                </CardContent>
+                            </Card>
+
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-sm">USDT Balance</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="text-2xl font-bold">${balance.USDT?.toLocaleString() || '0'}</div>
+                                    <p className="text-xs text-gray-500">Available USDT</p>
+                                </CardContent>
+                            </Card>
+
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-sm">BTC Balance</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="text-2xl font-bold">{balance.BTC?.toFixed(6) || '0.000000'}</div>
+                                    <p className="text-xs text-gray-500">Available BTC</p>
+                                </CardContent>
+                            </Card>
+
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-sm flex items-center gap-2">
+                                        RSI (14)
+                                        {socketConnected && <Zap className="h-3 w-3 text-green-500" />}
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className={`text-2xl font-bold ${getRSIColor(indicators.rsi)}`}>
+                                        {indicators.rsi?.toFixed(1) || '0.0'}
+                                    </div>
+                                    <p className="text-xs text-gray-500">
+                                        {indicators.rsi > 70 ? 'Overbought' : indicators.rsi < 30 ? 'Oversold' : 'Neutral'}
+                                    </p>
+                                </CardContent>
+                            </Card>
+                        </div>
+
+                        {/* Real-time Chart */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    Real-time Price Chart
+                                    {socketConnected && <Badge variant="success" className="text-xs">STREAMING</Badge>}
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <ResponsiveContainer width="100%" height={400}>
+                                    <LineChart data={chartData}>
+                                        <XAxis dataKey="time" tick={{ fontSize: 12 }} />
+                                        <YAxis domain={['dataMin - 100', 'dataMax + 100']} tick={{ fontSize: 12 }} />
+                                        <Tooltip 
+                                            formatter={(value, name) => [`$${value?.toFixed(2)}`, name]}
+                                        />
+                                        <Line type="monotone" dataKey="price" stroke="#2563eb" strokeWidth={3} dot={false} name="Live Price" />
+                                        <Line type="monotone" dataKey="sma_10" stroke="#f97316" strokeWidth={2} dot={false} name="SMA 10" />
+                                        <Line type="monotone" dataKey="sma_20" stroke="#dc2626" strokeWidth={2} dot={false} name="SMA 20" />
+                                        <Line type="monotone" dataKey="bb_upper" stroke="#9333ea" strokeWidth={1} strokeDasharray="5 5" dot={false} name="BB Upper" />
+                                        <Line type="monotone" dataKey="bb_lower" stroke="#9333ea" strokeWidth={1} strokeDasharray="5 5" dot={false} name="BB Lower" />
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            </CardContent>
+                        </Card>
+
+                        {/* Trading Controls & Live Feed */}
+                        <div className="grid gap-6 lg:grid-cols-2">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        Socket.IO Trading Controls
+                                        {socketConnected && <Badge variant="success">LIVE</Badge>}
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    <div className="flex gap-4 justify-center">
+                                        <Button 
+                                            onClick={() => handleTrade("buy")} 
+                                            className="bg-green-600 text-white hover:bg-green-700"
+                                            disabled={!socketConnected}
+                                        >
+                                            <TrendingUp className="mr-2" />
+                                            Buy BTC
+                                        </Button>
+                                        <Button 
+                                            onClick={() => handleTrade("sell")} 
+                                            className="bg-red-600 text-white hover:bg-red-700"
+                                            disabled={!socketConnected}
+                                        >
+                                            <TrendingDown className="mr-2" />
+                                            Sell BTC
+                                        </Button>
+                                        <Button 
+                                            onClick={() => handleTrade("hold")} 
+                                            variant="outline"
+                                            disabled={!socketConnected}
+                                        >
+                                            Hold
+                                        </Button>
+                                    </div>
+                                    <Alert>
+                                        <AlertDescription>
+                                            {socketConnected 
+                                                ? "⚡ Real-time trades via Socket.IO" 
+                                                : "⚠️ Socket.IO connection required"}
+                                        </AlertDescription>
+                                    </Alert>
+                                </CardContent>
+                            </Card>
+
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        Live Activity Stream
+                                        {socketConnected && <Badge variant="success" className="text-xs">STREAMING</Badge>}
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="h-64 overflow-y-auto space-y-1 text-sm font-mono bg-gray-50 p-4 rounded">
+                                        {tradeLog.length > 0 ? (
+                                            tradeLog.map((log, idx) => (
+                                                <div 
+                                                    key={idx}
+                                                    className={`animate-pulse-once ${
+                                                        log.includes('BUY') ? 'text-green-600' : 
+                                                        log.includes('SELL') ? 'text-red-600' : 
+                                                        log.includes('📱') ? 'text-blue-500' :
+                                                        log.includes('📡') ? 'text-purple-500' :
+                                                        'text-gray-700'
+                                                    }`}
+                                                >
+                                                    {log}
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <p className="text-gray-500">Waiting for real-time activity...</p>
+                                        )}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Render the app
+        ReactDOM.render(<RealtimeDashboard />, document.getElementById('root'));
+    </script>
+</body>
+</html>

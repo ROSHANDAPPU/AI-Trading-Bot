@@ -1,0 +1,533 @@
+import { useEffect, useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { 
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, 
+  ReferenceLine, BarChart, Bar, Area, AreaChart, ComposedChart
+} from "recharts";
+import { 
+  TrendingUp, TrendingDown, Activity, DollarSign, Bitcoin, 
+  AlertCircle, Bell, Download, Settings, BarChart3
+} from "lucide-react";
+
+export default function EnhancedDashboard() {
+  const [price, setPrice] = useState(null);
+  const [balance, setBalance] = useState({ USDT: 0, BTC: 0 });
+  const [tradeLog, setTradeLog] = useState([]);
+  const [chartData, setChartData] = useState([]);
+  const [indicators, setIndicators] = useState({
+    rsi: 0,
+    sma_10: 0,
+    sma_20: 0,
+    bb_upper: 0,
+    bb_lower: 0,
+    macd: 0
+  });
+  const [position, setPosition] = useState(null);
+  const [isConnected, setIsConnected] = useState(false);
+  const [lastUpdate, setLastUpdate] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [tradeHistory, setTradeHistory] = useState([]);
+  const [totalProfit, setTotalProfit] = useState(0);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const response = await fetch("http://localhost:3001/api/data");
+        if (response.ok) {
+          const data = await response.json();
+          setPrice(data.price);
+          setBalance(data.balance);
+          setTradeLog(data.tradeLog || []);
+          setIndicators(data.indicators || {});
+          setPosition(data.position);
+          setLastUpdate(new Date().toLocaleTimeString());
+          setIsConnected(true);
+          
+          // Update chart data with enhanced indicators
+          if (data.priceHistory && data.indicatorHistory) {
+            const formattedData = data.priceHistory.map((item, index) => {
+              const indicators = data.indicatorHistory[index] || {};
+              return {
+                time: new Date(item.time).toLocaleTimeString(),
+                price: item.price,
+                sma_10: indicators.sma_10,
+                sma_20: indicators.sma_20,
+                bb_upper: indicators.bb_upper,
+                bb_lower: indicators.bb_lower,
+                bb_middle: indicators.bb_middle,
+                rsi: indicators.rsi,
+                macd: indicators.macd,
+                volume: indicators.volume || 0
+              };
+            });
+            setChartData(formattedData);
+          }
+        } else {
+          setIsConnected(false);
+        }
+      } catch (error) {
+        console.error("Failed to fetch data:", error);
+        setIsConnected(false);
+      }
+    };
+
+    // Fetch trade history
+    const fetchTradeHistory = async () => {
+      try {
+        const response = await fetch("http://localhost:3001/api/trades");
+        if (response.ok) {
+          const data = await response.json();
+          setTradeHistory(data.trades || []);
+          
+          // Calculate total profit
+          const profit = data.trades?.reduce((sum, trade) => {
+            return sum + (trade.profit_usd || 0);
+          }, 0) || 0;
+          setTotalProfit(profit);
+        }
+      } catch (error) {
+        console.error("Failed to fetch trade history:", error);
+      }
+    };
+
+    fetchData();
+    fetchTradeHistory();
+    
+    const interval = setInterval(() => {
+      fetchData();
+      fetchTradeHistory();
+    }, 5000);
+    
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleTrade = async (action) => {
+    try {
+      const response = await fetch(`http://localhost:3001/api/trade`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action })
+      });
+      
+      if (response.ok) {
+        const result = await response.json();
+        // Add notification
+        setNotifications(prev => [...prev.slice(-4), {
+          id: Date.now(),
+          message: result.message,
+          time: new Date().toLocaleTimeString(),
+          type: action
+        }]);
+      }
+    } catch (error) {
+      console.error("Trade failed:", error);
+    }
+  };
+
+  const downloadData = async (type) => {
+    try {
+      const response = await fetch(`http://localhost:3001/api/export/${type}`);
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `${type}_data_${new Date().toISOString().split('T')[0]}.json`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      console.error("Download failed:", error);
+    }
+  };
+
+  const getRSIColor = (rsi) => {
+    if (rsi > 70) return "text-red-500";
+    if (rsi < 30) return "text-green-500";
+    return "text-yellow-500";
+  };
+
+  const getRSILabel = (rsi) => {
+    if (rsi > 70) return "Overbought";
+    if (rsi < 30) return "Oversold";
+    return "Neutral";
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-4">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Enhanced Header */}
+        <div className="flex justify-between items-center">
+          <div className="flex items-center gap-4">
+            <h1 className="text-3xl font-bold text-gray-900">🤖 Smart Trading Bot Dashboard</h1>
+            <Badge variant={totalProfit > 0 ? "success" : totalProfit < 0 ? "destructive" : "secondary"}>
+              Total P&L: ${totalProfit.toFixed(2)}
+            </Badge>
+          </div>
+          <div className="flex items-center gap-4">
+            <Button variant="outline" size="sm" onClick={() => downloadData('trades')}>
+              <Download className="h-4 w-4 mr-2" />
+              Export Trades
+            </Button>
+            <Badge variant={isConnected ? "success" : "destructive"}>
+              {isConnected ? "Connected" : "Disconnected"}
+            </Badge>
+            {lastUpdate && (
+              <span className="text-sm text-gray-500">Last update: {lastUpdate}</span>
+            )}
+          </div>
+        </div>
+
+        {/* Connection Alert */}
+        {!isConnected && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Unable to connect to the trading bot. Make sure the server is running on localhost:3001
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Notifications */}
+        {notifications.length > 0 && (
+          <div className="space-y-2">
+            {notifications.map(notification => (
+              <Alert key={notification.id} className="py-2">
+                <Bell className="h-4 w-4" />
+                <AlertDescription>
+                  <span className="font-medium">[{notification.time}]</span> {notification.message}
+                </AlertDescription>
+              </Alert>
+            ))}
+          </div>
+        )}
+
+        {/* Key Metrics */}
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-5">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">BTC/USDT Price</CardTitle>
+              <Bitcoin className="h-4 w-4 text-orange-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">${price?.toLocaleString() || '0'}</div>
+              <p className="text-xs text-muted-foreground">Real-time price</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">USDT Balance</CardTitle>
+              <DollarSign className="h-4 w-4 text-green-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">${balance.USDT?.toLocaleString() || '0'}</div>
+              <p className="text-xs text-muted-foreground">Available USDT</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">BTC Balance</CardTitle>
+              <Bitcoin className="h-4 w-4 text-orange-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{balance.BTC?.toFixed(6) || '0.000000'}</div>
+              <p className="text-xs text-muted-foreground">Available BTC</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Position</CardTitle>
+              <Activity className="h-4 w-4 text-blue-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">
+                {position ? (
+                  <Badge variant="secondary">{position}</Badge>
+                ) : (
+                  <Badge variant="outline">No Position</Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">Current position</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Total Trades</CardTitle>
+              <BarChart3 className="h-4 w-4 text-purple-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{tradeHistory.length}</div>
+              <p className="text-xs text-muted-foreground">Completed trades</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Technical Indicators */}
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">RSI (14)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className={`text-2xl font-bold ${getRSIColor(indicators.rsi)}`}>
+                {indicators.rsi?.toFixed(1) || '0.0'}
+              </div>
+              <p className="text-xs text-muted-foreground">{getRSILabel(indicators.rsi)}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">SMA 10</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">${indicators.sma_10?.toFixed(2) || '0.00'}</div>
+              <p className="text-xs text-muted-foreground">10-period average</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">SMA 20</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">${indicators.sma_20?.toFixed(2) || '0.00'}</div>
+              <p className="text-xs text-muted-foreground">20-period average</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Bollinger Bands</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-1">
+                <div className="text-sm">Upper: ${indicators.bb_upper?.toFixed(2) || '0.00'}</div>
+                <div className="text-sm">Lower: ${indicators.bb_lower?.toFixed(2) || '0.00'}</div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">MACD</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className={`text-2xl font-bold ${indicators.macd > 0 ? 'text-green-500' : 'text-red-500'}`}>
+                {indicators.macd?.toFixed(4) || '0.0000'}
+              </div>
+              <p className="text-xs text-muted-foreground">Momentum indicator</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Enhanced Charts with Tabs */}
+        <Tabs defaultValue="price" className="space-y-4">
+          <TabsList className="grid w-full grid-cols-4">
+            <TabsTrigger value="price">Price & Moving Averages</TabsTrigger>
+            <TabsTrigger value="bollinger">Bollinger Bands</TabsTrigger>
+            <TabsTrigger value="rsi">RSI Oscillator</TabsTrigger>
+            <TabsTrigger value="macd">MACD</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="price">
+            <Card>
+              <CardHeader>
+                <CardTitle>Price Chart with Moving Averages</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={400}>
+                  <LineChart data={chartData}>
+                    <XAxis dataKey="time" tick={{ fontSize: 12 }} />
+                    <YAxis domain={['dataMin - 100', 'dataMax + 100']} tick={{ fontSize: 12 }} />
+                    <Tooltip 
+                      formatter={(value, name) => [`$${value?.toFixed(2)}`, name]}
+                      labelFormatter={(label) => `Time: ${label}`}
+                    />
+                    <Line type="monotone" dataKey="price" stroke="#2563eb" strokeWidth={2} dot={false} name="Price" />
+                    <Line type="monotone" dataKey="sma_10" stroke="#f97316" strokeWidth={1.5} dot={false} name="SMA 10" />
+                    <Line type="monotone" dataKey="sma_20" stroke="#dc2626" strokeWidth={1.5} dot={false} name="SMA 20" />
+                  </LineChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="bollinger">
+            <Card>
+              <CardHeader>
+                <CardTitle>Bollinger Bands Analysis</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={400}>
+                  <ComposedChart data={chartData}>
+                    <XAxis dataKey="time" tick={{ fontSize: 12 }} />
+                    <YAxis domain={['dataMin - 100', 'dataMax + 100']} tick={{ fontSize: 12 }} />
+                    <Tooltip formatter={(value, name) => [`$${value?.toFixed(2)}`, name]} />
+                    <Area type="monotone" dataKey="bb_upper" stackId="1" stroke="#9333ea" fill="#9333ea" fillOpacity={0.1} name="BB Upper" />
+                    <Area type="monotone" dataKey="bb_lower" stackId="2" stroke="#9333ea" fill="#9333ea" fillOpacity={0.1} name="BB Lower" />
+                    <Line type="monotone" dataKey="price" stroke="#2563eb" strokeWidth={2} dot={false} name="Price" />
+                    <Line type="monotone" dataKey="bb_middle" stroke="#6b7280" strokeWidth={1} strokeDasharray="3 3" dot={false} name="BB Middle" />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="rsi">
+            <Card>
+              <CardHeader>
+                <CardTitle>RSI Oscillator (14-period)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <LineChart data={chartData}>
+                    <XAxis dataKey="time" tick={{ fontSize: 12 }} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
+                    <Tooltip formatter={(value) => [value?.toFixed(1), "RSI"]} />
+                    <ReferenceLine y={70} stroke="#ef4444" strokeDasharray="5 5" label={{ value: "Overbought (70)", position: "right" }} />
+                    <ReferenceLine y={30} stroke="#22c55e" strokeDasharray="5 5" label={{ value: "Oversold (30)", position: "right" }} />
+                    <ReferenceLine y={50} stroke="#6b7280" strokeDasharray="2 2" label={{ value: "Neutral (50)", position: "right" }} />
+                    <Area type="monotone" dataKey="rsi" stroke="#8b5cf6" fill="#8b5cf6" fillOpacity={0.3} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="macd">
+            <Card>
+              <CardHeader>
+                <CardTitle>MACD Indicator</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <LineChart data={chartData}>
+                    <XAxis dataKey="time" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} />
+                    <Tooltip formatter={(value) => [value?.toFixed(4), "MACD"]} />
+                    <ReferenceLine y={0} stroke="#6b7280" strokeDasharray="2 2" />
+                    <Line type="monotone" dataKey="macd" stroke="#10b981" strokeWidth={2} dot={false} name="MACD" />
+                  </LineChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+
+        {/* Trade Controls and Enhanced Log */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Manual Trading Controls</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex gap-4 justify-center">
+                <Button 
+                  onClick={() => handleTrade("buy")} 
+                  className="bg-green-600 hover:bg-green-700"
+                  disabled={!isConnected}
+                >
+                  <TrendingUp className="mr-2 h-4 w-4" />
+                  Buy BTC
+                </Button>
+                <Button 
+                  onClick={() => handleTrade("sell")} 
+                  className="bg-red-600 hover:bg-red-700"
+                  disabled={!isConnected}
+                >
+                  <TrendingDown className="mr-2 h-4 w-4" />
+                  Sell BTC
+                </Button>
+                <Button 
+                  onClick={() => handleTrade("hold")} 
+                  variant="outline"
+                  disabled={!isConnected}
+                >
+                  Hold
+                </Button>
+              </div>
+              <Alert>
+                <AlertDescription>
+                  Manual trades will be executed immediately and logged with notifications.
+                </AlertDescription>
+              </Alert>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Trade History</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="h-64 overflow-y-auto space-y-2">
+                {tradeHistory.length > 0 ? (
+                  tradeHistory.slice(-10).map((trade, idx) => (
+                    <div key={idx} className="p-2 bg-gray-50 rounded text-sm">
+                      <div className="flex justify-between items-center">
+                        <Badge variant={trade.type === 'BUY' ? 'success' : 'destructive'}>
+                          {trade.type}
+                        </Badge>
+                        <span className="text-gray-500">
+                          {new Date(trade.timestamp).toLocaleTimeString()}
+                        </span>
+                      </div>
+                      <div className="mt-1">
+                        <span>${trade.price?.toFixed(2)} × {trade.quantity}</span>
+                        {trade.profit_usd && (
+                          <span className={`ml-2 ${trade.profit_usd > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                            ${trade.profit_usd.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-gray-600 mt-1">{trade.reason}</div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-gray-500">No trades yet...</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Live Activity Log */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Live Activity Log</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-48 overflow-y-auto space-y-1 text-sm font-mono bg-gray-50 p-4 rounded">
+              {tradeLog.length > 0 ? (
+                tradeLog.map((log, idx) => (
+                  <div 
+                    key={idx} 
+                    className={`${log.includes('BUY') ? 'text-green-600' : 
+                               log.includes('SELL') ? 'text-red-600' : 
+                               log.includes('ERROR') ? 'text-red-500' :
+                               log.includes('✅') ? 'text-green-500' :
+                               'text-gray-700'}`}
+                  >
+                    {log}
+                  </div>
+                ))
+              ) : (
+                <p className="text-gray-500">Waiting for activity...</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
