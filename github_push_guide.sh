@@ -1,0 +1,46 @@
+#!/bin/bash
+
+echo "🚀 GitHub Repository Creation - Manual Steps"
+echo "==========================================="
+
+echo ""
+echo "📋 STEP 1: Create Repository on GitHub"
+echo "1. Open your browser and go to: https://github.com/new"
+echo "2. Repository name: AI-Trading-Bot"
+echo "3. Description: Professional AI-powered trading bot with machine learning algorithms, real-time monitoring, and risk management"
+echo "4. Set to PRIVATE ✅"
+echo "5. Do NOT initialize with README (we already have everything)"
+echo "6. Click 'Create repository'"
+echo ""
+
+echo "📋 STEP 2: Copy Your Repository URL"
+echo "After creating the repository, GitHub will show you commands."
+echo "Your repository URL will be: https://github.com/YOUR_USERNAME/AI-Trading-Bot.git"
+echo ""
+
+echo "🔧 STEP 3: Configure Git (if needed)"
+echo "If this is your first time using Git, run these commands:"
+echo "git config --global user.name \"Your Name\""
+echo "git config --global user.email \"your.email@example.com\""
+echo ""
+
+echo "📤 STEP 4: Push to GitHub"
+echo "Replace YOUR_USERNAME with your actual GitHub username in the command below:"
+echo ""
+echo "git remote add origin https://github.com/YOUR_USERNAME/AI-Trading-Bot.git"
+echo "git branch -M main"
+echo "git push -u origin main"
+echo ""
+
+echo "✅ After completing these steps, your AI Trading Bot will be on GitHub!"
+echo ""
+echo "🎯 Your repository will include:"
+echo "• Complete AI Trading Bot with ML algorithms"
+echo "• Professional Telegram interface"
+echo "• Real-time trade tracking system"
+echo "• MT5 integration capabilities"
+echo "• Comprehensive documentation"
+echo "• Easy deployment scripts"
+echo ""
+
+read -p "Press Enter when you've created the repository on GitHub and are ready to push..."

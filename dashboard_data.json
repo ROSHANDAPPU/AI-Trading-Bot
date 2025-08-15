@@ -1,17 +1,17 @@
 {
-  "timestamp": "2025-08-14T21:13:05.212937",
+  "timestamp": "2025-08-14T21:34:22.462506",
   "status": "running",
   "mode": "AI-Only (macOS)",
-  "current_price": 118849,
+  "current_price": 118812,
   "last_signal": "HOLD",
-  "confidence": 0.831775147039636,
+  "confidence": 0.832587268251757,
   "signal_counts": {
     "BUY": 0,
     "SELL": 140,
-    "HOLD": 735
+    "HOLD": 749
   },
-  "trades_today": 175,
-  "total_signals": 875,
+  "trades_today": 189,
+  "total_signals": 889,
   "ai_accuracy": "82.7%",
   "features_used": 29
 }
