@@ -9,12 +9,12 @@
     "direction": "buy",
     "start_time": "2025-08-14T21:10:32.357102",
     "status": "active",
-    "current_price": 1.17612,
-    "current_pnl": 1.2199999999999989,
-    "current_pips": 12.199999999999989,
-    "max_profit": 2.3699999999999832,
+    "current_price": 1.1775,
+    "current_pnl": 2.5999999999999357,
+    "current_pips": 25.999999999999357,
+    "max_profit": 3.2399999999999096,
     "max_drawdown": 2.9400000000001647,
     "alerts_sent": [],
-    "last_update": "2025-08-14T21:35:14.982726"
+    "last_update": "2025-08-14T21:39:15.146291"
   }
 }
